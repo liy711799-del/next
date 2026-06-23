@@ -80,17 +80,7 @@
 |------|---------|------|
 | ${ANOM_COL1} | 长尾/零膨胀/多峰 | ${DESCRIPTION} |
 
-## 7. 可视化图表
-
-| 图表名称 | 文件路径 | 说明 |
-|---------|---------|------|
-| 数值列分布直方图 | `lab/diagrams/01_numerical_distribution.png` | 每个数值列的直方图叠加 KDE 曲线 |
-| 分类列类别分布条形图 | `lab/diagrams/01_categorical_distribution.png` | Top-20 类别的频次条形图 |
-| 缺失矩阵热力图 | `lab/diagrams/01_missing_matrix.png` | 按列展示缺失率 |
-| 类别不平衡环形图 | `lab/diagrams/01_class_imbalance.png` | Y 列或高基数列的类别占比 |
-| 相关性热力图 | `lab/diagrams/01_correlation_heatmap.png` | 数值列间的 Pearson 相关性矩阵 |
-
-## 8. 确认记录
+## 7. 确认记录
 
 | 日期 | 确认人 | 结论 | 备注 |
 |------|--------|------|------|

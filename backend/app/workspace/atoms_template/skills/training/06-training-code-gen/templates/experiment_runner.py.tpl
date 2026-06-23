@@ -47,7 +47,7 @@ def check_experiment_complete(exp_dir):
 
 def run_single_experiment(exp_id, config_path, script_path, force_rerun=False, logger=None):
     """执行单个实验"""
-    save_dir = os.path.join("output", "experiments", exp_id)
+    save_dir = os.path.join("lab", "experiments", exp_id)
 
     if not force_rerun and check_experiment_complete(save_dir):
         if logger: logger.info(f"[SKIP] {exp_id}: 实验已完成")
@@ -88,7 +88,7 @@ def run_all_experiments(plan, resume=True, force_rerun=False, target_exp=None, l
             if target_exp and exp_id != target_exp:
                 continue
 
-            config_path = f"lab/experiments/{exp_id}/config.json"
+            config_path = f"lab/scripts/{exp_id}/config.json"
             script_path = f"lab/scripts/{exp_id}/train.py"
 
             if not os.path.exists(script_path):

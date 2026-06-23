@@ -70,7 +70,25 @@
 | 预计总计算时间 | ${EST_TIME} |
 | 下一步 | 进入实验计划 skill（Skill 5） |
 
-### Step 3: 报告输出
+### Step 3: 报告输出（需处理与 WF05 的衔接）
+
+> **WF04/WF05 衔接规则**：`products/reports/model_selection_report.md` 是 WF04 和 WF05 的共享文件。WF05 需要向该文件追加"DL 架构详情"章节。为避免竞态，按以下规则处理：
+
+**情况 A：候选模型中不含 DL 模型（WF05 不执行）**
+- WF04 直接输出完整的 `products/reports/model_selection_report.md`，包含 Step 1.1-1.4 全部内容。
+
+**情况 B：候选模型中包含 DL 模型（WF05 需执行）**
+- WF04 输出 `products/reports/model_selection_report.md` 时，在报告末尾追加占位标记：
+  ```markdown
+  ---
+  ## 7. 深度学习架构详情
+  
+  > ⏳ 等待 WF05（neural-architecture-design）完成后追加。
+  ```
+- WF05 执行时读取该文件，替换占位标记为实际 DL 架构内容。
+- WF05 完成后，报告中包含完整的 Step 1.1-1.4 + DL 架构章节。
+
+**执行顺序强制**：WF04 必须在 WF05 之前执行（若 WF05 需要执行）。禁止 WF05 先于 WF04 输出报告。
 
 输出 `products/reports/model_selection_report.md`，包含以上全部内容。
 
@@ -80,17 +98,10 @@
 |------|------|------|
 | 模型选型报告 | `products/reports/model_selection_report.md` | products |
 
-## 闸门（Skill 完成确认）
-
-本 workflow 完成后，Skill 04 全部 workflows 执行完毕：
-
-- [ ] Workflow 01 (Task Profiling): 完成 ✓
-- [ ] Workflow 02 (Model Matching): 完成 ✓
-- [ ] Workflow 03 (Experiment Matrix): 完成 ✓
-- [ ] Workflow 04 (Selection Report): 完成 ✓
-- [ ] 候选模型数量在 3-6 个范围内
-- [ ] 每个候选模型有选择理由（关联数据特征）
-- [ ] 每个排除模型有排除原因（关联约束条件）
-- [ ] Layer 1 实验矩阵已设计
-- [ ] 选型报告已输出到 products/
-- [ ] 已核对 `checklists/readiness_check.md` 全部项目
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/model_selection_report.md` 已生成
+- [ ] 报告包含 4 个必需章节：任务判定（9 个维度+选型影响）、候选模型及理由（基线/主力/探索分组）、实验矩阵 Layer 1（含通过条件）、排除模型及原因
+- [ ] 下一步规划已填写（候选模型数、Layer 1 实验数、预计总实验数、预计总计算时间、下一步指向 Skill 5）
+- [ ] 若候选含 DL 模型：已追加 WF05 占位标记 `## 7. 深度学习架构详情`；若不含 DL：报告直接完结
+- [ ] WF04/WF05 衔接规则已遵守（WF04 在 WF05 之前执行，禁止 WF05 先输出报告）
+- [ ] 可进入下一 Workflow

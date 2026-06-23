@@ -18,12 +18,7 @@ description: 评估代码生成 Skill 的元知识，包含指标体系、SHAP �
 
 ## 2. SHAP Explainer 选择规则
 
-| 优先级 | 模型检测 | Explainer | 理由 |
-|--------|---------|-----------|------|
-| 1 | XGBoost/LightGBM/CatBoost/RF/ET | TreeExplainer | 精确 O(T·L·D)，最快 |
-| 2 | LR/Ridge/Lasso/ElasticNet | LinearExplainer | 精确，利用权重 |
-| 3 | PyTorch/TensorFlow/Keras | DeepExplainer | 近似，利用梯度，比 Kernel 快 100× |
-| 4 | 其他/未知 | KernelExplainer | 通用 fallback，限制 n ≤ 100 |
+详见 `references/interpretability_guide.md` 中的「SHAP Explainer 选择」章节。
 
 ## 3. 不确定性方法选择规则
 

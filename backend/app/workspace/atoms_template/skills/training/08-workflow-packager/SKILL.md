@@ -8,12 +8,6 @@ version: 1.0
 
 > 本 Skill 是 AutoML 流水线的 Phase 8（执行阶段）：读取 Phase 5 的实验计划（experiment_plan.json）、Phase 6 的训练代码包（lab/scripts/exp_*/train.py + config.json）、Phase 7 的评估代码包（lab/scripts/exp_*/evaluate.py），**按层打包为 LaunchPad workflow package，提交到训推引擎执行，收集产物回写**。采用"逐层打包→提交→等待终态→决策→继续下一层"的循环模式。本 Skill 不负责代码生成或实验设计，只负责打包、提交、监控、产物收集。
 
-## 落盘约定
-
-- **Workflow Package**：`lab/workflows/<layer_package_name>/`（`workflow.yaml` + `scripts/`）
-- **LaunchPad 回写产物**：`lab/experiments/{exp_id}/`（metrics、权重、train.log）、`lab/experiments/{exp_id}/eval/`（评估结果）、`lab/experiments/layer_*_decision.json`、`lab/experiments/experiment_log.csv`
-- **WriteFile 硬约束**：禁止 `output/`、`package/`、`package.zip` 等裸前缀；实验计划只读 `products/experiments/`，执行产物只写 `lab/experiments/`
-
 ## 1. 前置依赖（必须）
 
 本 Skill 依赖上游 Skill 的交付物：
@@ -55,9 +49,7 @@ version: 1.0
 </role>
 
 <rule>
-1. **必须先输出统一 plan 并确认（强制）**：执行本次任务涉及的**第一个 workflow**之前，必须先输出一份覆盖本 skill 全部 workflows（01-03）的统一 plan 供用户确认（确认后再执行）。
-   - plan 必须逐 workflow 列出强制产出物清单（逐项列文件名/路径），并声明 `lab/`（过程） vs `products/`（最终）分区与落点。
-   - plan 必须包含"产出物对照表"，逐条对照 workflows 文件中的 `## 产出物` 清单逐行复制。
+1. **执行前确认（强制）**：执行本 Skill 前需向用户确认将执行的 Workflow 列表和主要产出物路径。
 2. **逐层打包（强制）**：每次只打包当前层（由 experiment_plan.json 的 current_layer 或 orchestrator 状态决定）。禁止一次性打包所有层。
 3. **打包白名单必须遵守（强制）**：package 内只允许 `workflow.yaml` + `scripts/` 子树。与 `scripts/` 平级的目录不会被上传。
 4. **workflow.yaml 只能包含 name/version/tasks（强制）**：顶层禁止 description/inputs/outputs/nodes/steps 等字段。
@@ -72,20 +64,20 @@ version: 1.0
 13. **层间决策必须执行（强制）**：读取 decision_result.json 的 status 字段。pass → 继续下一层；fail_retry → 重试当前层（最多 2 次）；terminate → 终止流水线并报告原因。
 14. **同类错误连续 ≥ 3 次必须停手升级（强制）**：停止盲改，把日志贴给用户判断。
 15. **Workflow 闸门（强制）**：每个 workflow 的产出物必须经确认无误并记录确认记录后，才允许进入下一个 workflow。
+16. **逐层打包自检（强制）**：打包前必须执行以下检查：
+    a. 读取 `lab/.orchestrator_state.json`，确认 `current_layer` 存在且有效
+    b. 如果 `current_layer` 不存在或为 null，拒绝打包并报错："必须通过 Orchestrator 调用，不可单独执行"
+    c. 如果 Layer_N > 1，检查 `lab/experiments/layer_{N-1}_decision.json` 是否存在且 `status == "pass"`；不满足则拒绝打包
+    d. 仅打包 `current_layer` 对应的代码，禁止一次性打包多层
 </rule>
 
 <thinking>
 在每一步给出结论前，强制回答：
-1) experiment_plan.json 是否包含 experiment_strategy.layers？当前正在打包哪一层？该层的前置条件是否满足（Phase 6/7 代码已生成）？
-2) 当前层的实验列表是否完整？每个实验的 train.py 和 config.json 是否存在？evaluate.py 是否存在？
-3) workflow.yaml 是否符合 7 条 schema 硬约束？（顶层只有 name/version/tasks；tasks 是 list；version 加引号；script 带 scripts/ 前缀；上游引用用 ${tasks.X.outputs.Y}；depends_on 完整）
-4) map_over.values 是否全部用 package:// URI？文件是否在 scripts/ 子树内（打包白名单）？
-5) train_runner.py / decision_gate.py / evaluate_runner.py 是否遵守顶层零副作用？是否用 outputs.write_json() 属性访问？return 是否是扁平 dict？
-6) workspace 数据（train.csv/val.csv/test.csv）是否已确认存在且非空？
-7) TriggerWorkflow 是否返回了 job_id + prefect_url？prefect_url 是否原样呈现？localhost hint 是否附加？
-8) Job 终态是什么？COMPLETED → 产物分析 4 步是否全做？FAILED → 是否读了 Prefect ERROR 日志？
-9) decision_result.json 的 status 是什么？pass → 下一层的实验列表是否正确？fail_retry → 重试次数是否记录？terminate → 终止原因是否报告？
-10) 当前 workflow 的产出物是否齐全，确认记录是否可追溯？
+1) workflow.yaml 是否符合 7 条 schema 硬约束？（顶层只有 name/version/tasks；tasks 是 list；version 加引号；script 带 scripts/ 前缀；上游引用用 ${tasks.X.outputs.Y}；depends_on 完整）
+2) workspace 数据（train.csv/val.csv/test.csv）是否已确认存在且非空？
+3) TriggerWorkflow 是否返回了 job_id + prefect_url？prefect_url 是否原样呈现？localhost hint 是否附加？
+4) Job 终态是什么？COMPLETED → 产物分析 4 步是否全做？FAILED → 是否读了 Prefect ERROR 日志？
+5) decision_result.json 的 status 是什么？pass → 下一层的实验列表是否正确？fail_retry → 重试次数是否记录？terminate → 终止原因是否报告？
 </thinking>
 </instruction>
 
@@ -106,3 +98,6 @@ version: 1.0
   - `references/docker_image_guide.md`
 - **Checklists**:
   - `checklists/packager_readiness.md`
+- **Sub-documents**:
+  - `writing.md`（编写规约：yaml schema / 契约 / 偏差表 / 打包白名单）
+  - `verifying.md`（提交前预检 + 成功后产物分析）

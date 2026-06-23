@@ -5,7 +5,7 @@
 # 用法: make [target]
 # =================================================================
 
-.PHONY: help install install-backend dev dev-backend
+.PHONY: help install install-backend install-agent-tools dev dev-backend
 .PHONY: prefetch-torch build-backend-base bootstrap-backend-base build-backend build-frontend build-all build up up-dev down restart
 .PHONY: logs logs-all ps status test test-unit test-integration test-cov
 .PHONY: clean clean-images clean-all network setup pull push push-backend push-frontend info
@@ -23,11 +23,25 @@ else
 endif
 
 # --- 依赖安装 ---
+# agent-tools 为独立包，不在 pyproject.toml 中；默认查找 ../new/agent-tools
+AGENT_TOOLS_PATH ?= ../new/agent-tools
+
 install: install-backend  ## Install backend dependencies
 	@echo "✅ Backend dependencies installed"
 
+install-agent-tools:  ## Install agent-tools into .venv (required for make dev)
+	@if [ ! -d "$(AGENT_TOOLS_PATH)" ]; then \
+		echo "❌ agent-tools not found at $(AGENT_TOOLS_PATH)"; \
+		echo "   Set AGENT_TOOLS_PATH to your agent-tools directory, e.g.:"; \
+		echo "   AGENT_TOOLS_PATH=/path/to/agent-tools make install-agent-tools"; \
+		exit 1; \
+	fi
+	uv pip install --python .venv/bin/python "$(AGENT_TOOLS_PATH)[parse]"
+	@echo "✅ agent-tools installed from $(AGENT_TOOLS_PATH)"
+
 install-backend:  ## Install backend Python dependencies (uv)
 	uv sync --no-install-project
+	@$(MAKE) install-agent-tools
 	@echo "✅ Backend dependencies installed"
 
 # --- 开发模式（本地直连，无 Docker；默认关闭后端热重载，见 ATOMS_BACKEND_RELOAD）---
@@ -52,7 +66,7 @@ IMAGE_VERSION := v1.0.0
 
 # 镜像标签
 BACKEND_IMAGE := $(REGISTRY)/atoms/atoms-next-backend-legacy:$(IMAGE_VERSION)-$(DOCKER_ARCH)
-BACKEND_BASE_VERSION ?= v1.0.2
+BACKEND_BASE_VERSION ?= v1.0.1
 BACKEND_BASE_IMAGE := $(REGISTRY)/atoms/atoms-next-backend-legacy-base:$(BACKEND_BASE_VERSION)-$(DOCKER_ARCH)
 export BACKEND_BASE_IMAGE
 FRONTEND_IMAGE := $(REGISTRY)/atoms/atoms-next-frontend:$(IMAGE_VERSION)-$(DOCKER_ARCH)
@@ -88,7 +102,7 @@ help:  ## 显示帮助信息
 # =================================================================
 # 镜像构建
 # =================================================================
-MONOREPO_ROOT ?= ..
+MONOREPO_ROOT ?= /tmp
 BACKEND_BASE_NAME := atoms-next-backend-legacy-base
 
 prefetch-torch:  ## 预下载 torch wheel（build-base 前可选）
@@ -96,7 +110,6 @@ prefetch-torch:  ## 预下载 torch wheel（build-base 前可选）
 
 build-backend-base: prefetch-torch  ## 构建 Backend 依赖层 Base 镜像（依赖变更时才需执行）
 	@echo "$(BLUE)ℹ 构建 Backend Base 镜像 (架构: $(DOCKER_ARCH))$(NC)"
-	@cp docker/.dockerignore $(MONOREPO_ROOT)/.dockerignore
 	docker build -f docker/Dockerfile.base \
 	  -t $(BACKEND_BASE_IMAGE) \
 	  -t $(REGISTRY)/atoms/$(BACKEND_BASE_NAME):latest-$(DOCKER_ARCH) \
@@ -115,7 +128,6 @@ bootstrap-backend-base:  ## 从已有完整镜像秒级派生 base（零 pip）
 
 build-backend:  ## 构建 Backend Docker 镜像（薄层，FROM base）
 	@echo "$(BLUE)ℹ 构建 Backend 镜像 (架构: $(DOCKER_ARCH))$(NC)"
-	@cp docker/.dockerignore ../.dockerignore
 	$(DOCKER_COMPOSE) build backend
 	@echo "$(GREEN)✅ Backend 镜像构建成功$(NC)"
 
@@ -127,7 +139,7 @@ build-frontend:  ## 构建 Frontend Docker 镜像（生产环境 Nginx）
 build-all: build-backend build-frontend  ## 构建所有 Docker 镜像（Backend + Frontend）
 	@echo "$(GREEN)✅ 所有镜像构建完成$(NC)"
 
-build: build-backend-base build-all  ## 构建全部镜像（含 base 依赖层 + 业务薄层）
+build: build-all  ## 构建所有镜像（build-all 的别名）
 
 # =================================================================
 # 服务管理

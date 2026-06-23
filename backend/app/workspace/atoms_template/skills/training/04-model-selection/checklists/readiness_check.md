@@ -43,7 +43,7 @@
 - [ ] 预计实验总数已估算，受预算控制约束。
 
 ## 5. 选型报告 (Selection Report)
-- [ ] `products/reports/model_selection_report.md` 已生成。
+- [ ] model_selection_report.md 已生成并输出到 `products/`。
 - [ ] 报告包含：任务判定、候选模型及理由、实验矩阵、排除模型及原因。
 - [ ] model_capability_matrix.md 已生成（模型能力对比表）。
 - [ ] 候选模型数量确认（3-6 个，覆盖基线+主力+探索）。

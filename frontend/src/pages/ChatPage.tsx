@@ -10,11 +10,9 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { VList, type VListHandle } from 'virtua'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { FileText, Paperclip, Sparkles, Square, Wrench, Zap } from 'lucide-react'
+import { FileText, GitBranch, Paperclip, Sparkles, Square, Wrench, Zap } from 'lucide-react'
 
 import { api, type FileTreeNode } from '@/api/client'
-import { getRefreshToken } from '@/api/authSession'
-import { refreshAccessToken } from '@/api/httpClient'
 import { AttachmentCard } from '@/components/AttachmentCard'
 import { ContextShelf } from '@/components/ContextShelf'
 import { RightDock } from '@/components/dock/RightDock'
@@ -754,6 +752,22 @@ const MessageItem = memo(({ m, projectId, runId, isDark, activePlan, planCachePr
   )
 })
 
+const PIPELINE_PHASE_LABELS: Record<string, string> = {
+  phase1_data: '数据理解',
+  phase2_deep: '深层分析',
+  phase3_fe: '特征工程',
+  phase4_model: '模型选型',
+  phase5_plan: '实验计划',
+  phase6_train: '训练代码',
+  phase7_eval: '评估代码',
+  phase8_submit: '打包提交',
+  phase9_deliver: '产物交付',
+}
+
+function formatPipelinePhaseLabel(phase: string): string {
+  return PIPELINE_PHASE_LABELS[phase] || phase || '—'
+}
+
 export function ChatPage() {
   const navigate = useNavigate()
   const params = useParams()
@@ -841,7 +855,6 @@ export function ChatPage() {
   const llmInteractionsLoadedRef = useRef(false)
 
   const eventSourceRef = useRef<EventSource | null>(null)
-  const sseAuthRetryRef = useRef(false)
   const sseDisconnectReportedRef = useRef<WeakSet<EventSource>>(new WeakSet())
   const approvalsRef = useRef<Map<string, any>>(new Map())
 
@@ -881,6 +894,13 @@ export function ChatPage() {
   const [skillPickerOpen, setSkillPickerOpen] = useState(false)
   const [isComposing, setIsComposing] = useState(false)
   const [isBoostMode, setIsBoostMode] = useState(true)
+  const [pipelineActive, setPipelineActive] = useState(false)
+  const [pipelinePhase, setPipelinePhase] = useState('')
+  const [pipelineLayer, setPipelineLayer] = useState(0)
+  const [pipelineAwaitingJob, setPipelineAwaitingJob] = useState(false)
+  const [pipelineStarting, setPipelineStarting] = useState(false)
+  const pipelineActiveRef = useRef(false)
+  pipelineActiveRef.current = pipelineActive
   const [autoApprovedIds, setAutoApprovedIds] = useState<Set<string>>(new Set())
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
@@ -1053,6 +1073,43 @@ export function ChatPage() {
     if (runStatus !== 'idle') return
     setActivePlan((prev) => promotePlanIfAllStepsDone(prev))
   }, [runStatus])
+
+  // 切换 run 时恢复 LangGraph 流水线状态（断点续看进度条）
+  useEffect(() => {
+    if (!projectId || !runId) {
+      setPipelineActive(false)
+      setPipelinePhase('')
+      setPipelineLayer(0)
+      setPipelineAwaitingJob(false)
+      return
+    }
+    let cancelled = false
+    void api
+      .getPipelineState(projectId, runId)
+      .then((res) => {
+        if (cancelled) return
+        const values = res.values || {}
+        const status = String(values.status || '')
+        if (status === 'running') {
+          setPipelineActive(true)
+          setPipelinePhase(String(values.current_phase || ''))
+          setPipelineLayer(Number(values.current_layer || 0))
+          setPipelineAwaitingJob(Boolean(res.awaiting_job))
+        } else {
+          setPipelineActive(false)
+          setPipelineAwaitingJob(false)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPipelineActive(false)
+          setPipelineAwaitingJob(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, runId])
 
   const pendingApprovals = useMemo(() => {
     return toPendingApprovals(runSnapshot.snapshot.approvals)
@@ -1620,7 +1677,6 @@ export function ChatPage() {
   // 建立 SSE 连接：onerror 提示、timeline_event 更新消息与侧效
   useEffect(() => {
     if (!streamUrl) return
-    sseAuthRetryRef.current = false
     let alive = true
     const traceId = resolveTraceIdForCurrentRun(projectId ?? undefined, runId ?? undefined, traceIdRef.current)
     traceIdRef.current = traceId
@@ -1671,20 +1727,6 @@ export function ChatPage() {
 
     es.onerror = (event) => {
       if (!alive) return
-
-      // token 过期时 EventSource 无法读 401 状态；连接未打开且仍有 refresh token 时尝试续期一次
-      if (!sseOpened && getRefreshToken() && !sseAuthRetryRef.current) {
-        sseAuthRetryRef.current = true
-        es.close()
-        eventSourceRef.current = null
-        void refreshAccessToken().catch(() => {
-          if (alive) {
-            setErrorHint('登录已过期，请重新登录。')
-          }
-        })
-        return
-      }
-
       const readyStateLabel =
         es.readyState === EventSource.CONNECTING
           ? 'CONNECTING'
@@ -1824,7 +1866,45 @@ export function ChatPage() {
                 .then((res) => setQueuedMsgs(Array.isArray(res.items) ? res.items : []))
                 .catch(() => {})
             }
+            // LangGraph 流水线终态：run 回到 idle 时刷新编排状态，收起进度条
+            if (newStatus === 'idle' && pipelineActiveRef.current && projectId && runId) {
+              void api
+                .getPipelineState(projectId, runId)
+                .then((res) => {
+                  const st = String(res.values?.status || '')
+                  if (st === 'completed' || st === 'terminated' || st === 'failed') {
+                    setPipelineActive(false)
+                    setPipelineAwaitingJob(false)
+                  } else if (st === 'running') {
+                    setPipelineAwaitingJob(Boolean(res.awaiting_job))
+                  }
+                })
+                .catch(() => {})
+            }
           }
+          return
+        }
+        if (kind === 'pipeline_started') {
+          setPipelineActive(true)
+          setPipelineAwaitingJob(false)
+          return
+        }
+        if (kind === 'pipeline_phase_started') {
+          setPipelineActive(true)
+          setPipelinePhase(String(data?.phase || ''))
+          if (typeof data?.layer === 'number') setPipelineLayer(data.layer)
+          return
+        }
+        if (kind === 'pipeline_awaiting_job') {
+          setPipelineAwaitingJob(true)
+          return
+        }
+        if (kind === 'pipeline_job_submitted' || kind === 'pipeline_resumed') {
+          setPipelineAwaitingJob(false)
+          return
+        }
+        if (kind === 'pipeline_decision') {
+          if (typeof data?.layer === 'number') setPipelineLayer(data.layer)
           return
         }
         if (kind === 'agent_resume_started') {
@@ -2248,6 +2328,41 @@ export function ChatPage() {
     setIsBoostMode(!isBoostMode)
   }
 
+  /** 启动 LangGraph 端到端训练流水线（走 /pipeline/start，非聊天 /input） */
+  const startLangGraphPipeline = useCallback(async () => {
+    if (!projectId || !runId || pipelineStarting || pipelineActive) return
+    const taskDesc =
+      input.trim() ||
+      '端到端小模型训练：请分析 input/raw/ 下的表格数据，完成特征工程、建模、训练与交付。'
+    setPipelineStarting(true)
+    try {
+      await api.startPipeline(projectId, runId, {
+        task_desc: taskDesc,
+        auto_confirm: isBoostMode,
+      })
+      setPipelineActive(true)
+      setPipelinePhase('phase1_data')
+      setPipelineLayer(1)
+      setPipelineAwaitingJob(false)
+      setInput('')
+      const bannerText = `[LangGraph 流水线] 已启动端到端训练\n${taskDesc}`
+      setMessages((prev) => [
+        ...prev,
+        { id: `local_pipeline_${Date.now()}`, role: 'user', content: bannerText, status: 'done' },
+      ])
+      setCurrentTurnStartedAtMs(Date.now())
+      pendingScrollAfterSendRef.current = true
+      isTailLockedRef.current = true
+      setIsTailLocked(true)
+      message.success('LangGraph 流水线已启动')
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : '启动失败'
+      message.error(`LangGraph 流水线启动失败：${detail}`)
+    } finally {
+      setPipelineStarting(false)
+    }
+  }, [input, isBoostMode, pipelineActive, pipelineStarting, projectId, runId])
+
   const handleOpenFeedback = () => {
     trackChatClick(ChatClickEvent.OPEN_FEEDBACK)
     setFeedbackOpen(true)
@@ -2613,6 +2728,28 @@ export function ChatPage() {
         </div>
         
         <div className="flex items-center gap-2">
+          {projectId && runId ? (
+            <button
+              type="button"
+              title={
+                pipelineActive
+                  ? 'LangGraph 流水线运行中'
+                  : pipelineStarting
+                    ? '正在启动…'
+                    : '启动 LangGraph 端到端训练（代码编排）'
+              }
+              disabled={pipelineStarting || pipelineActive || isTurnActive}
+              onClick={() => void startLangGraphPipeline()}
+              className={`flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-all disabled:cursor-not-allowed disabled:opacity-45 ${
+                pipelineActive
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                  : 'border-sky-500/35 bg-sky-500/8 text-sky-800 hover:bg-sky-500/15 dark:text-sky-200'
+              }`}
+            >
+              <GitBranch size={14} className={pipelineStarting ? 'animate-pulse' : ''} />
+              <span>{pipelineActive ? '编排中' : '端到端训练'}</span>
+            </button>
+          ) : null}
           {user && (
             <div className="hidden sm:flex items-center gap-2 rounded-md border border-border/50 bg-background/60 px-2 py-1 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">{user.username}</span>
@@ -2810,6 +2947,18 @@ export function ChatPage() {
             />
 
             <div className="flex-1 flex flex-col justify-center w-full max-w-4xl">
+              {pipelineActive ? (
+                <div className="mb-3 flex items-center gap-2 rounded-xl border border-sky-500/25 bg-sky-500/5 px-3 py-2 text-xs text-muted-foreground backdrop-blur-sm">
+                  <GitBranch size={14} className="shrink-0 text-sky-600 dark:text-sky-400" />
+                  <span>
+                    <span className="font-medium text-sky-700 dark:text-sky-300">LangGraph 编排中</span>
+                    {' · '}
+                    {formatPipelinePhaseLabel(pipelinePhase)}
+                    {pipelineLayer > 0 ? ` · Layer ${pipelineLayer}` : ''}
+                    {pipelineAwaitingJob ? ' · 等待 LaunchPad 任务' : ''}
+                  </span>
+                </div>
+              ) : null}
               {displayQueuedMsgs.length > 0 && projectId && runId ? (
                 <div className="mb-3 rounded-xl border border-border/50 bg-card/30 p-3 backdrop-blur-sm shadow-lg">
                   <div className="mb-2 text-xs font-medium text-muted-foreground px-1">
@@ -2914,11 +3063,27 @@ export function ChatPage() {
                 </div>
               </button>
             </div>
+            <div className="absolute left-[148px] top-2.5 z-20 sm:hidden">
+              <button
+                type="button"
+                title="启动 LangGraph 端到端训练"
+                disabled={pipelineStarting || pipelineActive || isTurnActive}
+                onClick={() => void startLangGraphPipeline()}
+                className={`flex h-9 items-center gap-1 rounded-lg border px-2 transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${
+                  pipelineActive
+                    ? 'border-sky-500/50 bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                    : 'border-sky-500/30 bg-sky-500/5 text-sky-700 dark:text-sky-300'
+                }`}
+              >
+                <GitBranch size={14} className={pipelineStarting ? 'animate-pulse' : ''} />
+                <span className="text-[11px] font-medium">训练</span>
+              </button>
+            </div>
             <div className="relative w-full overflow-hidden">
               {/* Overlay for real-time chip rendering */}
               <div 
                 ref={overlayRef}
-                className={`pointer-events-none absolute inset-0 z-0 whitespace-pre-wrap break-words pl-[148px] pr-14 pt-3.5 pb-3.5 text-sm overflow-hidden border border-transparent select-none transition-opacity duration-75 ${isComposing ? 'opacity-0' : 'opacity-100'}`}
+                className={`pointer-events-none absolute inset-0 z-0 whitespace-pre-wrap break-words pl-[192px] sm:pl-[148px] pr-14 pt-3.5 pb-3.5 text-sm overflow-hidden border border-transparent select-none transition-opacity duration-75 ${isComposing ? 'opacity-0' : 'opacity-100'}`}
                 style={{ 
                   fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
                   letterSpacing: 'normal',
@@ -2937,7 +3102,7 @@ export function ChatPage() {
                 ref={inputRef}
                 rows={1}
                 spellCheck="false"
-                className="block w-full resize-none bg-transparent pl-[148px] pr-14 pt-3.5 pb-3.5 text-sm caret-foreground outline-none placeholder:text-muted-foreground/30 transition-colors pointer-events-auto relative z-10 border border-transparent overflow-y-auto"
+                className="block w-full resize-none bg-transparent pl-[192px] sm:pl-[148px] pr-14 pt-3.5 pb-3.5 text-sm caret-foreground outline-none placeholder:text-muted-foreground/30 transition-colors pointer-events-auto relative z-10 border border-transparent overflow-y-auto"
                 style={{ 
                   fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
                   letterSpacing: 'normal',

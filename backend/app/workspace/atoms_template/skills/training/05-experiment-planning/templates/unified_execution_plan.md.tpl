@@ -32,7 +32,7 @@
 | 02 | `workflows/02-hyperparameter-space.md` | 为每层涉及的模型定义独立超参搜索空间 | wf01 | 更新 `layered_strategy_draft.json` 的 `hyperparameter_spaces` |
 | 03 | `workflows/03-evaluation-metrics-decision-gates.md` | 定义评估指标体系 + 层间决策闸门 + 基线对比方案 | wf01+02 | 更新 `layered_strategy_draft.json` 的 `evaluation_metrics` 和 `decision_gates` |
 | 04 | `workflows/04-infrastructure-priority.md` | 估算资源需求 + 定义执行优先级 + 并行策略 | wf01-03 | 更新 `layered_strategy_draft.json` 的 `infrastructure_plan` |
-| 05 | `workflows/05-plan-assembly.md` | 组装最终 experiment_plan.json + experiment_plan.md | wf01-04 | `products/experiments/experiment_plan.json` + `products/experiments/experiment_plan.md` |
+| 05 | `workflows/05-plan-assembly.md` | 组装最终 experiment_plan.json + experiment_plan.md | wf01-04 | `products/experiments/experiment_plan.json` + `experiment_plan.md` |
 
 ## 4. 产出物对照表（强制，逐条对照 workflow 的 `## 产出物`）
 

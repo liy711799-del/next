@@ -32,7 +32,7 @@
 
 ```json
 {
-  "experiment_id": "exp_{FE_ID}_{MODEL_ID}",
+  "experiment_id": "exp_l{LAYER}_{FE_ID}_{MODEL_ID}",
   "model_name": "{MODEL_NAME}",
   "model_params": {
     "param1": "value1",
@@ -41,6 +41,11 @@
   "task_type": "{TASK_TYPE}",
   "fe_strategy": "{FE_STRATEGY}",
   "fe_id": "{FE_ID}",
+  "layer_id": "${从 experiment_plan.json 当前层读取}",
+  "layer_variables": {
+    "${var_name_1}": "${experiment_group[var_name_1]}",
+    "${var_name_2}": "${experiment_group[var_name_2]}"
+  },
   "raw_data_dir": "input/raw",
   "train_file": "train.csv",
   "val_file": "val.csv",
@@ -64,12 +69,17 @@
     "mode": "min",
     "monitor": "val_loss"
   },
-  "save_dir": "lab/experiments/exp_{FE_ID}_{MODEL_ID}",
+  "save_dir": "lab/experiments/exp_l{LAYER}_{FE_ID}_{MODEL_ID}",
   "priority": "{P1/P2/P3/P4}",
   "role": "{baseline/main/exploratory}",
   "notes": "{DESCRIPTION}"
 }
 ```
+
+> **`layer_variables` 说明**：
+> - **键名**来自 `experiment_plan.json → experiment_strategy.layers[N].search_space.variables_this_layer`（如 Layer 1 为 `["model", "fe_strategy"]`，Layer 3 为 `["architecture", "input_window", "output_window"]`）
+> - **值**来自当前实验组对应的变量值（如 `{"model": "xgboost", "fe_strategy": "e1"}` 或 `{"architecture": "2层/64", "input_window": 60, "output_window": 5}`）
+> - 键名和值都不是预设固定的，随层而变化
 
 **配置结构（DL 模型，额外字段）**：
 
@@ -77,8 +87,19 @@
 
 ```json
 {
-  "architecture_file": "lab/scripts/architecture_code_{model_id}.py",
-  "architecture_type": "MLP/LSTM/TCN/Transformer/GCN",
+  "experiment_id": "exp_l{LAYER_ID}_{FE_ID}_{MODEL_ID}",
+  "model_name": "{MODEL_NAME}",
+  "layer_id": "${从 experiment_plan.json 当前层读取}",
+  "layer_variables": {
+    "${var_name}": "${experiment_group[var_name]}"
+  },
+  "dl_model": {
+    "is_dl": true,
+    "architecture_inlined": true,
+    "_comment": "架构代码已完整内嵌到 train.py 中，不引用外部文件",
+    "architecture_type": "MLP/LSTM/TCN/Transformer/GCN",
+    "total_parameters": "${生成后计算填入}"
+  },
   "requires_gpu": true/false,
   "output_dim": 1,
   "model_params": {
@@ -97,6 +118,10 @@
   }
 }
 ```
+
+> **注意**：旧版 `architecture_file` 字段已废弃。架构代码在 Phase 6 WF01 生成时已完整内嵌到 train.py 中，config.json 只需标记 `architecture_inlined: true`。
+
+> DL 模型的 `layer_variables` 填充规则与 ML 模型相同：键名来自 `variables_this_layer`，值来自实验组对应变量值。
 
 ### Step 3: 模型默认超参参考
 
@@ -132,14 +157,14 @@
 ### Step 4: 生成配置文件
 
 输出到每个代码包目录中：
-- `lab/scripts/exp_{FE_ID}_{MODEL_ID}/config.json`（每个实验一个，放在代码包根目录）
+- `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/config.json`（每个实验一个，放在代码包根目录）
 
 ### Step 5: 代码 SHA256 计算
 
 为每个生成的训练脚本计算 SHA256 并写入 config.json：
 ```
 code_sha256:
-  train_script: "sha256_of_exp_{FE_ID}_{MODEL_ID}/train.py"
+  train_script: "sha256_of_exp_l{LAYER}_{FE_ID}_{MODEL_ID}/train.py"
 ```
 > **注意**：evaluate.py 的 SHA256 由 Phase 7（evaluation-code-gen）在生成评估脚本时计算并追加。
 
@@ -147,19 +172,12 @@ code_sha256:
 
 | 文件 | 路径 | 类型 |
 |------|------|------|
-| 实验配置（每个实验一个） | `lab/scripts/exp_{FE_ID}_{MODEL_ID}/config.json` | lab |
+| 实验配置（每个实验一个） | `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/config.json` | lab |
 
-## 闸门（确认后进入下一 Workflow）
-
-进入 `workflows/04-experiment-runner.md` 前，必须确认：
-
-- [ ] 所有实验的 config.json 已生成（N_FE × N_MODELS 个）
-- [ ] 每个 config.json 放在对应的代码包目录中（`lab/scripts/exp_{FE_ID}_{MODEL_ID}/config.json`）
-- [ ] 每个 config.json 包含完整超参字典
-- [ ] 随机种子已固化（来自 data_split_plan.md）
-- [ ] 数据 SHA256 已计算（train/val/test）
-- [ ] 代码 SHA256 已计算（train.py；evaluate.py 的 SHA256 由 Phase 7 追加）
-- [ ] early_stopping_params 包含 patience/delta/mode
-- [ ] metrics_to_track 包含主指标和辅助指标，与 experiment_plan.json 中的 evaluation_metrics 一致
-- [ ] **DL 实验配置（条件）**：DL 模型的 config.json 包含 `architecture_file`、`architecture_type`、`requires_gpu`、`output_dim` 字段；model_params 中包含 DL 特定超参（`hidden_dims`/`hidden_size`/`dropout_rate`/`batch_size`/`epochs`/`optimizer`/`learning_rate`）
-- [ ] 确认记录已填写
+## 闸门确认 (Gate Check)
+- [ ] 当前层每个实验的 `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/config.json` 已生成
+- [ ] 每个 config.json 包含必需字段：experiment_id、model_name、model_params、task_type、fe_strategy、layer_id、layer_variables（键名来自 variables_this_layer）、seed、data_sha256（train/val/test）、metrics_to_track、primary_metric、early_stopping、save_dir、priority、role
+- [ ] ML 模型使用正确的默认超参（来自 model_selection_report.md 的默认超参表）
+- [ ] DL 模型 config.json 额外字段完整：dl_model.is_dl=true、architecture_inlined=true（不含废弃的 architecture_file 外部路径）、requires_gpu、output_dim、model_params 含 hidden_dims/dropout_rate/batch_size/epochs/learning_rate/optimizer/weight_decay/early_stopping_patience/gradient_clip
+- [ ] code_sha256 已计算（train_script），evaluate_script 留空待 Phase 7 追加
+- [ ] 可进入下一 Workflow

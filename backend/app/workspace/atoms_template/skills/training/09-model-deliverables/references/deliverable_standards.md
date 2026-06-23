@@ -35,7 +35,7 @@
 
 ## 5. 训练过程
 - Epoch 数: ...
-- 训练/验证 Loss 曲线图
+- 训练/验证 指标
 - Early Stopping 触发: epoch N
 
 ## 6. 验证集表现
@@ -52,11 +52,6 @@
 ## 9. 风险与限制
 - ...
 ```
-
-### 图表要求
-- Loss 曲线: 必须包含训练 + 验证双曲线
-- 图片格式: PNG, 分辨率 ≥ 72 DPI
-- 图片命名: `loss_curve_v1.png`
 
 ## 测试报告标准 (test_report.md)
 
@@ -91,18 +86,14 @@
 | t+2 | ... | ... | ... |
 
 ## 5. 残差分析
-- 残差分布图
-- 残差 QQ 图
-- 残差 vs 预测值散点图
+- 残差统计量（均值、标准差、偏度、峰度、正态性检验）
 
 ## 6. 错误案例分析
 - 最大误差 Top-5 样本
 - 误差模式总结
 
 ## 7. 分类专属指标 (如适用)
-- 混淆矩阵图
-- ROC 曲线图
-- PR 曲线图
+- 各类别 Precision/Recall/F1 表
 
 ## 8. 置信区间
 - 指标 ± 95% CI (Bootstrap)
@@ -193,7 +184,6 @@
 | 训练报告 | `training_report.md` | `training_report.md` |
 | 测试报告 | `test_report.md` | `test_report.md` |
 | 模型卡片 | `model_card.json` | `model_card.json` |
-| 图表 | `{description}_v{N}.png` | `loss_curve_v1.png` |
 
 ## 目录结构标准
 
@@ -211,8 +201,7 @@ products/
 │   ├── test_report.md
 │   └── deliverables_readiness_report.md
 └── experiments/
-    ├── experiment_plan.json
-    └── experiment_log.csv          # 自 lab/experiments/experiment_log.csv 复制归档
+    └── experiment_plan.json
 
 lab/
 ├── experiments/
@@ -225,13 +214,7 @@ lab/
 │   │       ├── test_metrics.json
 │   │       ├── baseline_metrics.json
 │   │       ├── uncertainty_results.json
-│   │       └── figures/
-│   │           ├── pred_vs_actual.png
-│   │           ├── shap_summary.png
-│   │           └── ...
 │   └── experiment_log.csv
-
-lab/
 └── scripts/
     ├── exp_e1_xgboost/
     │   ├── train.py

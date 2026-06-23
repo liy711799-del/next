@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-SHAP 可解释性分析脚本: exp_{FE_ID}_{MODEL_ID}
+SHAP 可解释性分析脚本: exp_l{LAYER}_{FE_ID}_{MODEL_ID}
 ==========================================
 模型: {MODEL_NAME}
 Explainer 类型: {EXPLAINER_TYPE}（自动匹配）
@@ -9,10 +9,10 @@ Explainer 类型: {EXPLAINER_TYPE}（自动匹配）
   - model_selection_report.md: {MODEL_REF}
 
 用法:
-  python shap_analysis.py --model-path lab/experiments/exp_{FE_ID}_{MODEL_ID}/best_model.pkl \\
-                          --pipeline-path lab/experiments/exp_{FE_ID}_{MODEL_ID}/feature_pipeline.pkl \\
-                          --config lab/scripts/exp_{FE_ID}_{MODEL_ID}/config.json \\
-                          --output-dir lab/experiments/exp_{FE_ID}_{MODEL_ID}/eval/
+  python shap_analysis.py --model-path lab/experiments/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/best_model.pkl \\
+                          --pipeline-path lab/experiments/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/feature_pipeline.pkl \\
+                          --config lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/config.json \\
+                          --output-dir lab/experiments/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/eval/
 """
 
 import os
@@ -21,9 +21,6 @@ import json
 import logging
 import numpy as np
 import pandas as pd
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from typing import Any, Dict
 
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
@@ -120,71 +117,6 @@ def validate_shap_sum(shap_values: np.ndarray, X: pd.DataFrame, predictions: np.
     return passed
 
 
-def generate_summary_plot(shap_values: np.ndarray, X: pd.DataFrame, save_path: str, top_n: int = 3):
-    """生成 SHAP Summary Plot（蜂群图）。"""
-    import shap
-    mean_abs_shap = np.abs(shap_values).mean(axis=0)
-    top_indices = np.argsort(mean_abs_shap)[-top_n:][::-1]
-    top_features = [X.columns[i] for i in top_indices]
-
-    plt.figure(figsize=(12, max(8, len(X.columns) * 0.4)))
-    shap.summary_plot(shap_values, X, show=False, plot_type="dot")
-    plt.title(f"SHAP Summary — Top-{top_n}: {', '.join(top_features)}")
-    plt.tight_layout()
-    plt.savefig(save_path, dpi=150, bbox_inches="tight")
-    plt.close()
-    logger.info(f"Summary plot saved: {save_path}")
-
-
-def generate_waterfall_plots(shap_values: np.ndarray, X: pd.DataFrame, y_pred: np.ndarray,
-                              y_true: np.ndarray = None, base_value: float = 0,
-                              save_dir: str = ".", n_samples: int = 4):
-    """为典型样本生成 Waterfall 图。"""
-    import shap
-    n = len(y_pred)
-    selected = []
-    selected.append(int(np.argmax(y_pred)))
-    selected.append(int(np.argmin(y_pred)))
-    if y_true is not None:
-        selected.append(int(np.argmax(np.abs(y_true - y_pred))))
-    selected.append(int(np.argmin(np.abs(y_pred - np.mean(y_pred)))))
-    selected = list(dict.fromkeys(selected))[:n_samples]
-
-    for idx in selected:
-        explanation = shap.Explanation(
-            values=shap_values[idx],
-            base_values=base_value,
-            data=X.iloc[idx].values,
-            feature_names=X.columns.tolist(),
-        )
-        save_path = os.path.join(save_dir, f"shap_waterfall_sample_{idx}.png")
-        plt.figure(figsize=(12, 6))
-        shap.plots.waterfall(explanation, show=False, max_display=15)
-        actual_str = f", actual={y_true[idx]:.4f}" if y_true is not None else ""
-        plt.title(f"Sample #{idx}: pred={y_pred[idx]:.4f}{actual_str}")
-        plt.tight_layout()
-        plt.savefig(save_path, dpi=150, bbox_inches="tight")
-        plt.close()
-        logger.info(f"Waterfall plot saved: {save_path}")
-
-
-def generate_dependence_plots(shap_values: np.ndarray, X: pd.DataFrame, save_dir: str = ".", top_n: int = 5):
-    """为 Top-N 特征生成 SHAP Dependence Plot。"""
-    import shap
-    mean_abs_shap = np.abs(shap_values).mean(axis=0)
-    top_indices = np.argsort(mean_abs_shap)[-top_n:][::-1]
-    for idx in top_indices:
-        feature_name = X.columns[idx]
-        save_path = os.path.join(save_dir, f"shap_dependence_{feature_name}.png")
-        plt.figure(figsize=(8, 6))
-        shap.dependence_plot(idx, shap_values, X, show=False)
-        plt.title(f"SHAP Dependence: {feature_name}")
-        plt.tight_layout()
-        plt.savefig(save_path, dpi=150, bbox_inches="tight")
-        plt.close()
-        logger.info(f"Dependence plot saved: {save_path}")
-
-
 def compute_permutation_importance(model, X: pd.DataFrame, y: pd.Series, n_repeats: int = 10) -> pd.DataFrame:
     """计算排列重要性（与 SHAP 交叉验证）。"""
     from sklearn.inspection import permutation_importance
@@ -210,8 +142,7 @@ def run(model_path: str = None, pipeline_path: str = None, config_path: str = No
 
     exp_name = config["experiment_id"]
     save_dir = output_dir or os.path.join(os.path.dirname(__file__), "eval")
-    fig_dir = os.path.join(save_dir, "figures")
-    os.makedirs(fig_dir, exist_ok=True)
+    os.makedirs(save_dir, exist_ok=True)
 
     global logger
     logger = setup_logging(save_dir)
@@ -241,21 +172,16 @@ def run(model_path: str = None, pipeline_path: str = None, config_path: str = No
     y_pred_sample = model.predict(sample)
     validate_shap_sum(shap_values, sample, y_pred_sample, base_value)
 
-    # 生成图表
-    generate_summary_plot(shap_values, sample, os.path.join(fig_dir, "shap_summary.png"))
-    generate_waterfall_plots(shap_values, sample, y_pred_sample, y_sample, base_value, fig_dir)
-    generate_dependence_plots(shap_values, sample, fig_dir)
-
     # 排列重要性
     perm_imp = compute_permutation_importance(model, sample, y_sample)
-    perm_imp.to_csv(os.path.join(fig_dir, "permutation_importance.csv"), index=False)
+    perm_imp.to_csv(os.path.join(save_dir, "permutation_importance.csv"), index=False)
     logger.info("Permutation importance saved")
 
     # Top-10 特征重要性
     top_features = pd.DataFrame(
         {"feature": X_test.columns, "mean_abs_shap": np.abs(shap_values).mean(axis=0)}
     ).sort_values("mean_abs_shap", ascending=False).head(10)
-    top_features.to_csv(os.path.join(fig_dir, "top10_features_shap.csv"), index=False)
+    top_features.to_csv(os.path.join(save_dir, "top10_features_shap.csv"), index=False)
     logger.info("Top-10 features saved")
 
     logger.info("SHAP analysis complete.")

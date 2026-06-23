@@ -106,13 +106,10 @@
 | Layer 1 实验矩阵 | `products/configs/layer1_experiments.json` | products |
 | 实验矩阵报告 | 写入 `lab/reports/model_selection_rationale.md` | lab |
 
-## 闸门（确认后进入下一 Workflow）
-
-进入 Workflow 04 前，必须确认：
-
-- [ ] 每个候选模型都有 1 个 Layer 1 实验设计
-- [ ] 默认超参已设置（不做精调）
-- [ ] 通过/回退条件已定义（按任务类型）
-- [ ] 评估指标已确定（主指标 + 辅助指标）
-- [ ] CV 策略已选择（按数据规模）
-- [ ] 实验矩阵已写入报告
+## 闸门确认 (Gate Check)
+- [ ] `products/configs/layer1_experiments.json` 已生成，`lab/reports/model_selection_rationale.md` 已写入实验矩阵章节
+- [ ] 每个候选模型设计了 1 个 Layer 1 实验（exp_001~exp_{N}），包含模型名、角色、关键超参、目的、预期通过条件
+- [ ] 通过/回退条件已按任务类型定义（二分类 AUC>0.55 / 多分类 Accuracy>随机+10% / 回归 R²>0.1 / 聚类 Silhouette>0.2 / 异常检测 AUC-PR>随机+10%）
+- [ ] 评估指标已按任务类型确定（主指标+辅指标），CV 策略已按数据规模确定（N<5K→5-fold / 5K-50K→3-fold / ≥50K→单次 / 时序→TimeSeriesSplit）
+- [ ] 所有模型使用默认超参（未做精调），默认超参来源为模型库参考表
+- [ ] 可进入下一 Workflow

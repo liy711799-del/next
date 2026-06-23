@@ -6,8 +6,7 @@ const normalizeBoolean = (value: string | undefined, fallback: boolean): boolean
   return fallback
 }
 
-// 本地 dev 默认关闭；预发/生产构建默认开启（可通过 VITE_*_ENABLED 显式覆盖）
-export const ERROR_REPORT_ENABLED = normalizeBoolean(import.meta.env.VITE_ERROR_REPORT_ENABLED, !import.meta.env.DEV)
+export const ERROR_REPORT_ENABLED = normalizeBoolean(import.meta.env.VITE_ERROR_REPORT_ENABLED, true)
 /** 错误上报：`console` 仅控制台；相对路径或 HTTP URL 走 trace-platform `/api/errors/batch`。 */
 export const ERROR_REPORT_ENDPOINT = String(
   import.meta.env.VITE_ERROR_REPORT_ENDPOINT || '/api/errors/batch',

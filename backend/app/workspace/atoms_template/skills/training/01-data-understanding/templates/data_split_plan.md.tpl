@@ -87,15 +87,7 @@ ${STRATEGY_DESCRIPTION}
 |------|------|------|------|
 | ${RISK1} | 高/中/低 | ${DESC1} | ${SUGGESTION1} |
 
-## 6. 可视化图表
-
-| 图表名称 | 文件路径 | 说明 |
-|---------|---------|------|
-| train/val/test Y 分布对比图 | `lab/diagrams/04_target_distribution_split.png` | 各类别在三个集合中的占比对比 |
-| 关键特征分布叠加图 | `lab/diagrams/04_feature_distribution_overlay.png` | Top-5 特征在 train/val/test 中的 KDE 叠加 |
-| 样本量分布饼图 | `lab/diagrams/04_sample_size_split.png` | 三个集合的样本量占比 |
-
-## 7. 确认记录
+## 6. 确认记录
 
 | 日期 | 确认人 | 结论 | 备注 |
 |------|--------|------|------|

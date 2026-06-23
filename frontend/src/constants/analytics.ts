@@ -6,8 +6,7 @@ const normalizeBoolean = (value: string | undefined, fallback: boolean): boolean
   return fallback
 }
 
-// 本地 dev 默认关闭；预发/生产构建默认开启（可通过 VITE_*_ENABLED 显式覆盖）
-export const ANALYTICS_ENABLED = normalizeBoolean(import.meta.env.VITE_ANALYTICS_ENABLED, !import.meta.env.DEV)
+export const ANALYTICS_ENABLED = normalizeBoolean(import.meta.env.VITE_ANALYTICS_ENABLED, true)
 /** 按钮埋点上报：`console` 仅控制台；HTTP URL 或相对路径走 trace-platform `/api/analytics/clicks/batch`。 */
 export const ANALYTICS_ENDPOINT = String(
   import.meta.env.VITE_ANALYTICS_ENDPOINT || '/api/analytics/clicks/batch',

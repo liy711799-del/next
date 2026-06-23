@@ -136,3 +136,53 @@ def test_list_turns_limit_500_before_keyset_loads_older_page(project_run):
     assert older[-1]["id"] == "turn_0099"
     latest_ids = {t["id"] for t in latest}
     assert latest_ids.isdisjoint({t["id"] for t in older})
+
+
+def test_list_turns_can_exclude_orchestration_internal_turns(project_run):
+    project_id, run_id, thread_id = project_run
+    db_store.create_turn(
+        project_id=project_id,
+        run_id=run_id,
+        thread_id=thread_id,
+        role="user",
+        kind="user_input",
+        turn_id="turn_visible_user",
+        status="done",
+    )
+    db_store.create_turn(
+        project_id=project_id,
+        run_id=run_id,
+        thread_id=thread_id,
+        role="user",
+        kind="orchestration_input",
+        turn_id="turn_internal_user",
+        status="done",
+    )
+    db_store.create_turn(
+        project_id=project_id,
+        run_id=run_id,
+        thread_id=thread_id,
+        role="assistant",
+        kind="orchestration_response",
+        turn_id="turn_internal_assistant",
+        anchor_turn_id="turn_internal_user",
+        status="done",
+    )
+
+    public_turns = db_store.list_turns(
+        project_id=project_id,
+        run_id=run_id,
+        include_internal=False,
+    )
+    internal_turns = db_store.list_turns(
+        project_id=project_id,
+        run_id=run_id,
+        include_internal=True,
+    )
+
+    assert [turn["id"] for turn in public_turns] == ["turn_visible_user"]
+    assert {turn["id"] for turn in internal_turns} == {
+        "turn_visible_user",
+        "turn_internal_user",
+        "turn_internal_assistant",
+    }

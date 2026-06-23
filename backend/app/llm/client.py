@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Any, AsyncIterator, Awaitable, Callable, Generator, Iterator, Optional, TypeVar
 from urllib.parse import urlparse
 
+import httpx
 from openai import (
     APIConnectionError,
     APITimeoutError,
@@ -128,8 +129,15 @@ class LLMClient:
                 host = ""
             if host in ("127.0.0.1", "localhost", "0.0.0.0"):
                 api_key = "local-key"
-        self._client = OpenAI(base_url=profile.base_url, api_key=api_key, timeout=settings.llm_timeout_s)
-        self._async_client = AsyncOpenAI(base_url=profile.base_url, api_key=api_key, timeout=settings.llm_timeout_s)
+        # read= 约束流式两次 chunk 之间的最长等待；connect/write 单独设短一些。
+        _timeout = httpx.Timeout(
+            connect=30.0,
+            read=float(settings.llm_timeout_s),
+            write=60.0,
+            pool=60.0,
+        )
+        self._client = OpenAI(base_url=profile.base_url, api_key=api_key, timeout=_timeout)
+        self._async_client = AsyncOpenAI(base_url=profile.base_url, api_key=api_key, timeout=_timeout)
 
     def chat(
         self,

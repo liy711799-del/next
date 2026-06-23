@@ -17,14 +17,14 @@
 - DL 模型优先用 DeepExplainer（利用梯度加速），不可用时用 KernelExplainer
 - KernelExplainer 仅限小样本（≤100），否则计算时间过长
 
-## SHAP 图表类型
+## SHAP 分析输出
 
-| 图表 | 用途 | 必含元素 |
+| 分析输出 | 用途 | 内容说明 |
 |------|------|---------|
-| Summary Plot（蜂群图） | 全局特征重要性 + 影响方向 | Top-3 最强特征标注、颜色=特征值 |
-| Waterfall Plot | 单样本预测解释 | 从基线值到预测的逐步贡献 |
-| Dependence Plot | 特征-SHAP 关系 | 特征值 vs SHAP 值散点、交互特征着色 |
-| Force Plot | 单样本动态解释 | 特征推高/推低的视觉对比 |
+| Summary Values | 全局特征重要性 + 影响方向 | Top-3 最强特征标注、SHAP 值统计 |
+| Waterfall Values | 单样本预测解释 | 从基线值到预测的逐步贡献 |
+| Dependence Values | 特征-SHAP 关系 | 特征值 vs SHAP 值数据、交互特征分析 |
+| Force Values | 单样本动态解释 | 特征推高/推低的贡献分解 |
 
 ## 排列重要性
 

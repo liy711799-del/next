@@ -1,12 +1,28 @@
 ---
 name: auto-ml-orchestrator
-description: 机器学习/深度学习全流程编排器。按顺序调用 9 个模块化 Skill（数据理解→深层分析→特征工程→模型选型→实验计划→训练代码→评估代码→Workflow 打包提交执行→交付产物），实现端到端自动化。支持断点续跑、状态管理、100% 可复现。
-version: 2.0
+description: 机器学习/深度学习全流程编排器（v2.1：流程控制已上移到 LangGraph 状态图 backend/app/orchestration/，本 Skill 保留为各 Phase node 的工作手册与编排语义参考）。9 个模块化 Skill（数据理解→深层分析→特征工程→模型选型→实验计划→训练代码→评估代码→Workflow 打包提交执行→交付产物）实现端到端自动化。支持断点续跑、状态管理、100% 可复现。
+version: 2.1
 ---
 
 # Auto ML Orchestrator — 全流程编排器 (SOP)
 
-> 本 Skill 是 AutoML 流水线的总编排器：在 Phase 0（依赖预安装与环境准备）之后，将 9 个核心 Phase（对应 9 个独立 Skill）按依赖关系顺序执行，管理中断与恢复，确保每个 Phase 的检查点条件满足后才进入下一阶段。
+> ⚠️ **编排职责已上移到 LangGraph 状态图（v2.1 起）**
+>
+> 流程控制——9 个 Phase 的顺序、**6-7-8 分层循环**、Phase 8 异步等待、断点续跑、动态停机——
+> 不再依赖本 Skill 让 LLM"自觉遵守"，而是由代码状态图保证：
+> `backend/app/orchestration/`（图定义 `graph.py`、状态 `state.py`、决策闸门 `decision.py`、
+> Phase 8 异步 `nodes.py` + `launchpad_bridge.py`、对外入口 `service.py`）。
+>
+> 启动入口：`POST /api/projects/{pid}/runs/{rid}/pipeline/start`。图的每个 phase node 内部
+> 仍复用现有 ATOMS single-loop agent（UseSkill + CreatePlan + 系统工具），并在**同一个 run**
+> 上产生现有 SSE 事件契约（plan_* + turn/part），因此**前端体验零改动**。
+>
+> **本文档现在的定位**：保留为各 Phase node 内 agent 的"工作手册"与落盘约定参考，
+> 以及对图编排语义的人类可读说明。**不要再把流程控制逻辑写进本 Skill 让 agent 自行循环调度**——
+> 那是图的职责。具体见 `backend/app/orchestration/__init__.py` 顶部说明与 POC
+> `backend/tests/test_orchestration_loop.py`。
+
+> 本 Skill 描述 AutoML 流水线的总编排语义：在 Phase 0（依赖预安装与环境准备）之后，将 9 个核心 Phase（对应 9 个独立 Skill）按依赖关系顺序执行，管理中断与恢复，确保每个 Phase 的检查点条件满足后才进入下一阶段。
 >
 > **全流程**：Phase 1 数据理解 → Phase 2 深层分析 → Phase 3 特征工程 → Phase 4 模型选型（含 DL 网络架构设计） → Phase 5 实验计划 → Phase 6 训练代码 → Phase 7 评估代码 → Phase 8 Workflow 打包提交执行 → Phase 9 交付产物
 

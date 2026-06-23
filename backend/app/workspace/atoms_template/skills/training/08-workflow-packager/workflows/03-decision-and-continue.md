@@ -191,7 +191,7 @@ print(json.dumps(results, indent=2, ensure_ascii=False))
 
 **Step 2C-3：进入 Phase 8 交付产物**
 
-即使部分层未完成，已有结果仍应交付。将已有产物交给 Phase 8（model-deliverables）生成：
+即使部分层未完成，已有结果仍应交付。将已有产物交给 Phase 8（09_deliverables）生成：
 - 训练报告（基于已有实验）
 - 测试报告（基于已有评估）
 - 模型卡片（基于最优已完成实验）
@@ -228,7 +228,7 @@ if status == "pass" and next_layer:
     state["next_action"] = "package_layer"
 elif status == "terminate":
     state["next_action"] = "deliverables"
-    state["current_phase"] = 9  # 进入 Phase 8 (08_deliverables)
+    state["current_phase"] = 9  # 进入 Phase 9 (09-model-deliverables)
 
 with open(state_path, "w") as f:
     json.dump(state, f, indent=2, ensure_ascii=False)
@@ -242,15 +242,10 @@ with open(state_path, "w") as f:
 | 阶段汇总报告 | `lab/packaging/pipeline_summary.md` | lab |
 | 下一层打包指令（如通过） | `lab/packaging/next_layer_instructions.json` | lab |
 
-## 闸门（Workflow 完成确认）
-
-- [ ] 决策结果（decision_result.json）已读取并解析
-- [ ] 决策分支已执行（proceed_to_next_layer / retry_layer / terminate）
-- [ ] proceed → 下一层信息已确认，代码就绪性已检查
-- [ ] proceed → orchestrator 状态已更新，下一层层号已记录
-- [ ] retry → 重试原因已分析，gate config 已更新
-- [ ] terminate → 已有产物已整理，终止原因已报告
-- [ ] terminate → 已进入 Phase 8 交付产物流程（或等待用户确认）
-- [ ] orchestrator 状态文件已正确更新
-- [ ] 给用户呈现的总结包含：当前层结果、下一步动作、原因说明
-- [ ] 已核对 `checklists/packager_readiness.md` 全部项目
+## 闸门确认 (Gate Check)
+- [ ] `lab/experiments/layer_{N}_decision.json` 已读取，status/action/passed_count/best_experiment 已确认
+- [ ] 分支 A (proceed)：下一层信息已确认（层号/实验数/通过门槛/固定配置），下一层代码就绪检查已通过（train.py + evaluate.py 存在），`lab/packaging/next_layer_instructions.json` 已生成
+- [ ] 分支 B (retry)：重试次数未超 max_retries，失败原因已分析（未跑完/指标不达标/数据问题/模型不匹配/超参不优），gate config 已更新 current_retry，回退到 Workflow 01
+- [ ] 分支 C (terminate)：终止原因已汇总，已完成层产物已收集，阶段汇总报告 `lab/packaging/pipeline_summary.md` 已生成
+- [ ] `lab/.orchestrator_state.json` 已更新（current_layer / layers_completed / layer_{N}_decision / next_action）
+- [ ] 可进入下一 Workflow

@@ -68,6 +68,12 @@
 - 中等数据集（1000 ≤ N < 50000）：70/15/15
 - 大数据集（N ≥ 50000）：90/5/5 或 98/1/1
 
+**小样本场景（N < 1000）**：
+- 不执行 train/val/test 静态切分
+- 改用 K-Fold Cross-Validation（K=5，分层抽样）
+- 记录 fold 划分的随机种子
+- 评估时报告 mean ± std across folds
+
 **分层变量选择**：
 - 分类任务：必须按 Y 分层
 - 回归任务：可选按 Y 的分位数分层（将连续 Y 离散化为 5-10 个分位数桶后分层）
@@ -119,18 +125,10 @@
 - `products/data/test.csv`：测试集
 - `lab/scripts/data_split.py`：数据切分脚本（可独立运行，带随机种子）
 
-## 闸门（确认，本 Skill 最后一步）
-
-在完成本 workflow 后，本 skill 所有 workflow 结束。必须确认：
-- **强制产出物是否齐全**：`data_split_plan.md`、`train.csv`、`val.csv`、`test.csv`、`data_split.py` 已生成
-- 切分策略合理（与任务类型/数据模态匹配）
-- 随机种子已固化
-- 切分后验证通过（分布一致、样本量足够、无样本丢失）
-- 确认记录已追加到 `data_split_plan.md` 末尾
-
-**本 Skill 完成的最终标志**：
-- [ ] Workflow 01: `data_profile_report.md` ✓
-- [ ] Workflow 02: `schema_report.md` ✓
-- [ ] Workflow 03: `quality_report.md` ✓
-- [ ] Workflow 04: `data_split_plan.md` + 切分数据文件 ✓
-- [ ] 所有确认记录已填写
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/data_split_plan.md` 已生成，策略/比例/随机种子/验证结果/文件路径均已显式记录
+- [ ] `products/data/train.csv`、`val.csv`、`test.csv` 已保存
+- [ ] `lab/scripts/data_split.py` 已生成，可独立运行，带随机种子固化
+- [ ] 切分后验证已完成（分布一致性/样本量/数据完整性检查）
+- [ ] 时序数据（若适用）：train 时间 < val 时间 < test 时间已确认
+- [ ] 可进入下一 Workflow

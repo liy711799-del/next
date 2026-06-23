@@ -44,8 +44,8 @@ tasks:
     map_over:
       field: experiment_config
       values:
-        - package://scripts/config/experiments/exp_e1_xgb.json
-        - package://scripts/config/experiments/exp_e2_xgb.json
+        - package://scripts/config/experiments/exp_l1_e1_xgb.json
+        - package://scripts/config/experiments/exp_l1_e2_xgb.json
         # ... 当前层所有实验的 config URI
       map_pod_num: 5
     inputs:
@@ -190,6 +190,50 @@ runner 脚本顶层只能：
 - `import launchpad.*`
 - 硬编码输出路径
 
+### 4.5 自包含铁律（实验代码强制）
+
+**所有实验目录内的 .py 文件（train.py / evaluate.py / shap_analysis.py / uncertainty_analysis.py）必须能独立运行，不 import 实验目录之外的任何本地 .py 文件。**
+
+> **重要澄清**：自包含的边界是**实验目录**（如 `scripts/shared/train_scripts/exp_l1_xgb_e1/`），不是单个文件。同一实验目录内的 `.py` 文件之间**允许互相 import**。如果需要拆分大文件，可以将共享逻辑提取到同目录的 `utils.py` / `fe_pipeline.py` 等文件中。
+
+**禁止的写法**（跨实验目录引用）：
+
+```python
+# ❌ 禁止！跨目录 import 本地模块
+from fe_e1 import fe_pipeline                    # 引用 lab/scripts/ 下的文件
+from architecture_code_mlp import MLPModel       # 引用 lab/scripts/ 下的文件
+from baseline_eval import compute_baseline       # 引用 lab/scripts/ 下的文件
+import sys; sys.path.append("lab/scripts")       # 路径 hack
+exec(open("lab/scripts/fe_e1.py").read())        # 动态执行外部文件
+
+# ❌ 禁止！硬编码读取外部文件
+with open("lab/scripts/architecture_code_mlp.py") as f: ...
+with open("products/reports/fe_report.md") as f: ...
+json.load(open("lab/reports/architecture_spec.json"))
+```
+
+**允许的写法**：
+
+```python
+# ✅ 允许！第三方库 import
+from xgboost import XGBClassifier
+from sklearn.dummy import DummyClassifier
+import shap
+import torch.nn as nn
+
+# ✅ 允许！同目录 .py 文件互相 import
+from fe_pipeline import apply_fe                 # 同目录内的 fe_pipeline.py
+from utils import load_config, compute_metrics   # 同目录内的 utils.py
+
+# ✅ 允许！读取同目录文件
+config = json.load(open(os.path.join(os.path.dirname(__file__), "config.json")))
+model = joblib.load(os.path.join(os.path.dirname(__file__), "best_model.pkl"))
+```
+
+**原理**：LaunchPad 打包只上传 `scripts/` 子树。运行时环境中 `lab/`、`products/` 等目录不可访问。任何引用这些目录的代码必然在运行时失败。但同一实验目录内的文件会被一起打包，因此同目录 import 是安全的。
+
+**验证**：提交前必须执行 Step 5.5 的自包含扫描（3 步检查），全部通过才能提交。扫描只检查跨目录引用，同目录 import 不触发违规。
+
 ## 5. 目录骨架 + 打包白名单
 
 ```
@@ -201,16 +245,16 @@ layer_{N}_{name}/
     ├── evaluate_runner.py               # 评估 worker
     ├── config/
     │   ├── experiments/
-    │   │   ├── exp_e1_xgb.json          # 实验1 完整配置（来自 Phase 6 config.json）
-    │   │   ├── exp_e2_xgb.json          # 实验2 完整配置
+    │   │   ├── exp_l1_e1_xgb.json          # 实验1 完整配置（来自 Phase 6 config.json）
+    │   │   ├── exp_l1_e2_xgb.json          # 实验2 完整配置
     │   │   └── ...
     │   └── gate_layer_{N}.json          # 决策闸门配置（从 experiment_plan.json 提取）
     └── shared/
         ├── train_scripts/               # Phase 6 生成的 train.py（按实验分目录）
-        │   └── exp_e1_xgb/
+        │   └── exp_l1_e1_xgb/
         │       └── train.py
         └── eval_scripts/                # Phase 7 生成的 evaluate.py（按实验分目录）
-            └── exp_e1_xgb/
+            └── exp_l1_e1_xgb/
                 └── evaluate.py
 ```
 

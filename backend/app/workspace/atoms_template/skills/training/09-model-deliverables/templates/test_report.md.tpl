@@ -42,13 +42,7 @@
 | Step 2 | ${step2_rmse} | ${step2_mae} | ${step2_dir} |
 ${step_rows}
 
-## 5. 预测曲线可视化
-
-![Prediction vs Actual](../../lab/experiments/${best_exp_id}/eval/figures/pred_vs_actual.png)
-![Residual Distribution](../../lab/experiments/${best_exp_id}/eval/figures/residual_hist.png)
-![Residual QQ Plot](../../lab/experiments/${best_exp_id}/eval/figures/residual_qq.png)
-
-## 6. 残差分析
+## 5. 残差分析
 
 | 统计量 | 值 |
 |--------|-----|
@@ -70,16 +64,15 @@ ${error_case_rows}
 
 ### 8.1 混淆矩阵
 
-![Confusion Matrix](../../lab/experiments/${best_exp_id}/eval/figures/confusion_matrix.png)
+混淆矩阵数据请参考评估结果文件 `lab/experiments/${best_exp_id}/eval/`。
 
 ### 8.2 ROC / PR 曲线
 
-![ROC Curve](../../lab/experiments/${best_exp_id}/eval/figures/roc_curve.png)
-![PR Curve](../../lab/experiments/${best_exp_id}/eval/figures/pr_curve.png)
+ROC/PR 曲线数据请参考评估结果文件 `lab/experiments/${best_exp_id}/eval/`。
 
 ### 8.3 校准曲线
 
-![Calibration Curve](../../lab/experiments/${best_exp_id}/eval/figures/calibration_curve.png)
+校准曲线数据请参考评估结果文件 `lab/experiments/${best_exp_id}/eval/`。
 
 ### 8.3 各类别表现
 

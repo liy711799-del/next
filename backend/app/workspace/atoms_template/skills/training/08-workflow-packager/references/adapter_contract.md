@@ -54,7 +54,6 @@ Phase 6 生成的 `train.py` 需要满足以下条件才能被 subprocess 正确
 | 1 | 支持 `--config` / `--model-path` / `--output-dir` CLI 参数 | grep `argparse` | 需在 Phase 7 template 中确认 |
 | 2 | 从 config 读取模型路径和数据路径 | grep `model_path` / `test_data` | 需在 Phase 7 template 中确认 |
 | 3 | 评估结果写到 output_dir / test_metrics.json | grep `test_metrics` | 需在 Phase 7 template 中确认 |
-| 4 | SHAP 图表写到 output_dir / shap/ | grep `shap` | 需在 Phase 7 template 中确认 |
 
 ## 2. 数据路径覆盖
 
@@ -104,7 +103,6 @@ Phase 6/7 代码使用 `config.json` 中的数据路径。train_runner.py 在运
 | outputs slot | 内容 | 格式 |
 |---|---|---|
 | `test_metrics` | test_metrics.json 的完整内容 | JSON |
-| `shap_plots` | SHAP 图表的文件名列表 | JSON: `{"filename.png": "shap/filename.png"}` |
 | `uncertainty_report` | 不确定性分析的文件名列表 | JSON |
 | `evaluate_log` | evaluate.log 的完整内容 | 文本 |
 
@@ -138,7 +136,6 @@ RUN /opt/venv/bin/python -m pip install \
     pandas numpy scikit-learn \
     xgboost lightgbm \
     torch torchvision \
-    shap matplotlib seaborn \
     joblib
 
 ENV PATH="/opt/venv/bin:$PATH"

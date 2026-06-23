@@ -11,7 +11,6 @@ D⁺ 契约 + 新 API（2026-05-26 起推荐）：
   outputs: TaskOutputs object — outputs.write_json/write_text/get_output_path 属性访问
   return:  {
     "test_metrics": str_path,
-    "shap_plots": str_path,
     "uncertainty_report": str_path,
     "evaluate_log": str_path,
   }
@@ -43,7 +42,7 @@ def run(inputs, params, outputs):
         outputs: TaskOutputs object
 
     返回：
-        {"test_metrics": str, "shap_plots": str, "uncertainty_report": str, "evaluate_log": str}
+        {"test_metrics": str, "uncertainty_report": str, "evaluate_log": str}
     """
     # 1. 读取实验配置
     exp_config = json.loads(inputs["experiment_config"].read_text(encoding="utf-8"))
@@ -62,11 +61,20 @@ def run(inputs, params, outputs):
     runtime_config["eval_output_dir"] = str(save_dir)
 
     # 特征 pipeline 路径（从 feature_pipeline pointer JSON 中提取）
+    pipeline_path = ""
     try:
         fp_info = json.loads(inputs["feature_pipeline"].read_text(encoding="utf-8"))
         pipeline_path = fp_info.get("path", "")
         if pipeline_path:
             runtime_config["pipeline_path"] = pipeline_path
+            # 复制 pipeline 文件到评估输出目录（确保 evaluate.py 可访问）
+            import shutil
+            pipeline_src = Path(pipeline_path)
+            if pipeline_src.exists():
+                pipeline_dest = save_dir / "feature_pipeline.pkl"
+                shutil.copy2(str(pipeline_src), str(pipeline_dest))
+                runtime_config["pipeline_path"] = str(pipeline_dest)  # 更新为本地路径
+                log.info("特征 pipeline 已复制到评估目录: %s", pipeline_dest)
     except (json.JSONDecodeError, FileNotFoundError) as e:
         log.warning("读取 feature_pipeline 信息失败: %s", e)
 
@@ -85,13 +93,19 @@ def run(inputs, params, outputs):
 
     # 5. 执行评估（subprocess 隔离）
     log.info("启动评估子进程: %s", evaluate_script)
+    eval_cmd = [
+        sys.executable, str(evaluate_script),
+        "--config", str(config_path),
+        "--model-path", str(inputs["model_checkpoint"]),
+        "--output-dir", str(save_dir),
+    ]
+    # 显式传递 pipeline-path（双保险：config.json 中也有）
+    final_pipeline_path = runtime_config.get("pipeline_path", "")
+    if final_pipeline_path:
+        eval_cmd.extend(["--pipeline-path", final_pipeline_path])
+
     result = subprocess.run(
-        [
-            sys.executable, str(evaluate_script),
-            "--config", str(config_path),
-            "--model-path", str(inputs["model_checkpoint"]),
-            "--output-dir", str(save_dir),
-        ],
+        eval_cmd,
         capture_output=True, text=True, timeout=EVAL_TIMEOUT_SEC
     )
 
@@ -126,25 +140,7 @@ def run(inputs, params, outputs):
         log.warning("test_metrics.json 未生成")
         p_metrics = outputs.write_json("test_metrics.json", {})
 
-    # 7.2 SHAP 图表
-    shap_dir = save_dir / "shap"
-    shap_files = list(shap_dir.glob("*.png")) if shap_dir.exists() else []
-    if shap_files:
-        shap_data = {}
-        for sf in shap_files:
-            # 读取 PNG 文件，编码为 base64 或直接存路径引用
-            shap_data[sf.name] = f"shap/{sf.name}"
-            # 将 PNG 文件复制到 outputs
-            shap_dest = outputs.output_dir / "eval" / "shap" / sf.name
-            shap_dest.parent.mkdir(parents=True, exist_ok=True)
-            shap_dest.write_bytes(sf.read_bytes())
-        p_shap = outputs.write_json("shap_plots.json", shap_data)
-        log.info("SHAP 图表已写入 (%d 个文件)", len(shap_files))
-    else:
-        p_shap = outputs.write_text("shap_plots.json", "{}")
-        log.info("无 SHAP 图表产出")
-
-    # 7.3 不确定性分析报告
+    # 7.2 不确定性分析报告
     uncertainty_files = list((save_dir / "uncertainty").glob("*")) if (save_dir / "uncertainty").exists() else []
     if uncertainty_files:
         uncertainty_data = {f.name: f"uncertainty/{f.name}" for f in uncertainty_files}
@@ -159,7 +155,7 @@ def run(inputs, params, outputs):
         p_uncertainty = outputs.write_text("uncertainty_report.json", "{}")
         log.info("无不确定性分析产出")
 
-    # 7.4 评估日志
+    # 7.3 评估日志
     eval_log_file = save_dir / "evaluate.log"
     if eval_log_file.exists():
         log_content = eval_log_file.read_text(encoding="utf-8")
@@ -171,7 +167,6 @@ def run(inputs, params, outputs):
     # 8. 返回产物路径
     return {
         "test_metrics": str(p_metrics),
-        "shap_plots": str(p_shap),
         "uncertainty_report": str(p_uncertainty),
         "evaluate_log": str(p_log),
     }

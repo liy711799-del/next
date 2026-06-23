@@ -1,6 +1,6 @@
-# Workflow 03: 不确定性量化与可视化代码生成 (Uncertainty Quantification & Visualization)
+# Workflow 03: 不确定性量化代码生成 (Uncertainty Quantification)
 
-> 为每个实验组生成不确定性量化脚本（uncertainty_analysis.py），实现预测区间估计、概率校准和完整的可视化输出，回答"模型对预测有多大把握"。
+> 为每个实验组生成不确定性量化脚本（uncertainty_analysis.py），实现预测区间估计、概率校准和结构化结果输出，回答"模型对预测有多大把握"。
 
 ## 前置依赖
 
@@ -237,31 +237,12 @@ def compute_prediction_entropy(
     return entropy
 ```
 
-### Step 2: 可视化生成
+### Step 2: 不确定性结果输出
 
-根据当前任务类型生成对应图表。所有图表生成逻辑内嵌到 uncertainty_analysis.py 中。所有图表保存到 `lab/diagrams/`（由后端执行时指定输出目录），PNG 格式，dpi=150。
+不确定性分析结果以结构化数据（JSON/CSV）形式输出，不生成图表文件。输出内容包括：
 
-| 图表 | 适用任务 | 文件名模式 | 必含元素 |
-|:---|:---|:---|:---|
-| 预测 vs 实际散点图 | 回归(表格/时序) | `pred_vs_actual.png` | 对角线 y=x, R² 标注, 95% CI 阴影带 |
-| 残差 vs 预测值图 | 回归(表格/时序) | `residual_vs_pred.png` | y=0 参考线, 异方差性标注（漏斗形检测） |
-| 残差直方图 + KDE | 回归(表格/时序) | `residual_hist.png` | 正态曲线叠加, 偏度/峰度标注, Shapiro p-value |
-| 残差 QQ 图 | 回归(表格/时序) | `residual_qq.png` | 理论分位数线, 偏离点标注 |
-| 混淆矩阵热力图 | 分类 | `confusion_matrix.png` | 行归一化, 每格含数量和百分比, 类别标签 |
-| ROC 曲线 | 二分类/异常检测 | `roc_curve.png` | 对角线参考线, AUC 标注, 95% CI 阴影带 |
-| PR 曲线 | 二分类/异常检测(正样本少) | `pr_curve.png` | 随机基线标注, AP 标注 |
-| 预测序列对比图 | 时序回归 | `prediction_sequence.png` | 实际值曲线, 预测值曲线, 预测区间阴影 |
-| 学习曲线 | 所有 | `learning_curve.png` | train/val 两条线, x=训练样本数或 epoch |
-| 校准曲线 | 分类 | `calibration_curve.png` | 完美校准对角线, 10 个桶, ECE 标注 |
-| 预测区间带图 | 回归 | `prediction_interval.png` | 点预测线 + 上下界阴影带 |
-| Bootstrap CI 图 | 回归 | `bootstrap_ci.png` | 点估计 + CI 误差棒, 所有指标并排 |
-| 不确定性样本图 | 所有 | `uncertainty_samples.png` | 高不确定性样本高亮标注 |
-
-**图表质量要求**：
-- 所有图表必须有：标题、轴标签、图例、网格线（可选）
-- 中文字体必须正确显示（先 `setup_cjk()`，helper 见 `lab/scripts/matplotlib_cjk.py`）
-- 图表分辨率 ≥ 150 dpi
-- 图表尺寸：单图 8×6 英寸，多子图 12×8 英寸
+- **回归任务**：Bootstrap CI 结果（点估计 + 上下界 + CI 宽度）、预测区间上下界、实际覆盖率
+- **分类任务**：校准指标（ECE/MCE/Brier Score）、预测熵分布统计、高不确定性样本列表
 
 ### Step 3: 高不确定性样本识别
 
@@ -273,38 +254,29 @@ def compute_prediction_entropy(
 
 ### Step 4: 生成 uncertainty_analysis.py 文件
 
-为每个实验组生成完整的 `uncertainty_analysis.py`，输出到 `lab/scripts/exp_{FE_ID}_{MODEL_ID}/uncertainty_analysis.py`。
+为每个实验组生成完整的 `uncertainty_analysis.py`，输出到 `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/uncertainty_analysis.py`。
+
+> **目录命名规范**：与 Phase 6 保持一致，使用 `exp_l{N}_{变量值缩写}` 格式。
 
 **脚本结构**：
 - 文件头：实验标识、任务类型、不确定性方法
 - Bootstrap CI 计算函数
 - 预测区间计算函数（回归）/ 概率校准函数（分类）
 - 预测熵计算函数（分类）
-- 可视化生成函数（按任务类型选择）
 - 高不确定性样本识别函数
-- 主分析函数 `run()`（加载模型 → 加载数据 → 预测 → 不确定性量化 → 生成图表 → 保存结果）
+- 主分析函数 `run()`（加载模型 → 加载数据 → 预测 → 不确定性量化 → 保存结果）
 - CLI 入口（argparse）
 
 ## 产出物
 
 | 文件 | 路径 | 类型 |
 |------|------|------|
-| 不确定性分析脚本（每个实验一个） | `lab/scripts/exp_{FE_ID}_{MODEL_ID}/uncertainty_analysis.py` | lab |
+| 不确定性分析脚本（每个实验一个） | `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/uncertainty_analysis.py` | lab |
 
-## 闸门（Skill 完成确认）
-
-本 workflow 完成后，Skill 07 全部 workflows 执行完毕：
-
-- [ ] Workflow 01 (评估指标实现): 完成 ✓
-- [ ] Workflow 02 (SHAP 可解释性): 完成 ✓
-- [ ] Workflow 03 (不确定性量化): 完成 ✓
-- [ ] 每个实验组的 evaluate.py 已生成（N_FE × N_MODELS 个）
-- [ ] 每个实验组的 shap_analysis.py 已生成（N_FE × N_MODELS 个）
-- [ ] 每个实验组的 uncertainty_analysis.py 已生成（N_FE × N_MODELS 个）
-- [ ] baseline_eval.py 已生成（全局共享）
-- [ ] 评估脚本接口与 Phase 6 训练脚本兼容（模型加载、特征列名、目标列名一致）
-- [ ] 每个脚本支持 CLI 参数独立运行
-- [ ] 可视化图表生成逻辑已内嵌到各脚本中
-- [ ] 确认记录已填写
-- [ ] **确认：未执行任何评估代码、未产出任何评估结果**
-- [ ] 已核对 `checklists/readiness_check.md` 全部项目
+## 闸门确认 (Gate Check)
+- [ ] 每个实验的 `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/uncertainty_analysis.py` 已生成（对照实验列表逐项确认）
+- [ ] 回归任务：Bootstrap CI（n_resamples=1000, 95% CI 上下限 + CI 宽度）+ 预测区间（分位数回归优先，否则残差法）+ 防错（n<30 改用 CV CI、残差非正态改用经验分位数、异方差性检测）
+- [ ] 分类任务：校准指标（ECE < 0.05 目标, MCE < 0.10 目标, Brier Score）+ 预测熵 + 高不确定性样本标记（Top-5%）
+- [ ] 高不确定性样本识别逻辑存在（回归用残差/区间宽度、分类用熵），输出 Top-5 样本含样本 ID/特征值/预测值/实际值/原因推测/是否需人工审核
+- [ ] 结果以结构化 JSON/CSV 输出（无图表生成依赖）
+- [ ] 可进入下一 Workflow

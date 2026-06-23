@@ -111,17 +111,7 @@
 |---|------|------|------|
 | I1 | ${LOC1} | 备注 | ${DESC1} |
 
-## 8. 可视化图表
-
-| 图表名称 | 文件路径 | 说明 |
-|---------|---------|------|
-| 缺失率分布条形图 | `lab/diagrams/03_missing_rate_bar.png` | 按列展示缺失率，标注分级颜色 |
-| 异常值箱线图 | `lab/diagrams/03_outlier_boxplot.png` | 所有数值列的箱线图，异常点标红 |
-| 相关性热力图（泄漏排查） | `lab/diagrams/03_correlation_heatmap.png` | X-Y 相关性矩阵，\|r\|>0.99 标红 |
-| 缺陷严重等级分布图 | `lab/diagrams/03_defect_severity.png` | Critical/Warning/Info 数量分布 |
-| 缺失模式矩阵 | `lab/diagrams/03_missing_pattern.png` | 缺失模式热力图 |
-
-## 9. 确认记录
+## 8. 确认记录
 
 | 日期 | 确认人 | 结论 | 备注 |
 |------|--------|------|------|

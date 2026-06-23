@@ -68,7 +68,7 @@
 
 | 检查项 | 方法 | 阈值 |
 |--------|------|------|
-| 缺失模式 | 缺失矩阵热力图 / md-pattern | 识别系统性缺失 |
+| 缺失模式 | 缺失矩阵分析 / md-pattern | 识别系统性缺失 |
 | 重复行 | duplicated() | 完全重复 or 键重复 |
 | 异常值比例 | IQR / Z-score / IsolationForest | > 5% 需要关注 |
 | 类别不平衡 | value_counts(normalize=True) | 少数类 < 10% 需处理 |

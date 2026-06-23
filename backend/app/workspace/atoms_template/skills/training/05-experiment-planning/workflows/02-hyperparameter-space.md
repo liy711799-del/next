@@ -19,16 +19,16 @@
 | 模型 | 来源层 | 角色 | 是否含超参搜索 |
 |------|--------|------|--------------|
 | linear_regression | Layer 1 | baseline | 否（无超参或固定） |
-| mlp | Layer 1, 4, 5 | main | 是（Layer 5 精调） |
-| xgboost | Layer 1, 4, 5 | main | 是（Layer 5 精调） |
-| lstm | Layer 4, 5 | exploratory | 是（Layer 5 精调） |
-| tcn | Layer 4, 5 | exploratory | 是（Layer 5 精调） |
-| itransformer | Layer 4, 5 | exploratory | 是（Layer 5 精调） |
+| mlp | Layer 1, 3, 5 | main | 是（Layer 5 精调） |
+| xgboost | Layer 1, 3, 5 | main | 是（Layer 5 精调） |
+| lstm | Layer 3, 5 | exploratory | 是（Layer 5 精调） |
+| tcn | Layer 3, 5 | exploratory | 是（Layer 5 精调） |
+| itransformer | Layer 3, 5 | exploratory | 是（Layer 5 精调） |
 
 **规则**：
 - 基线模型（Dummy/Linear）通常无超参搜索空间，使用固定默认值
 - 主力模型（XGBoost/RF）在 Layer 1 使用默认超参，在 Layer 5 有搜索空间
-- 探索模型（DL）在 Layer 4 使用默认超参，在 Layer 5 有搜索空间
+- 探索模型（DL）在 Layer 3 使用默认超参，在 Layer 5 有搜索空间
 
 ### Step 2: 为每个模型定义超参搜索空间
 
@@ -75,10 +75,7 @@
 | num_layers (RNN/Transformer) | [1, 2, 3] | Grid | 层数 |
 | n_heads (Transformer) | [2, 4, 8] | Grid | Attention 头数 |
 
-**推荐搜索组数**：
-- N < 1K：Random Search，10 组（搜索空间大幅收紧）
-- 1K-50K：Random Search，20 组
-- > 50K：Random Search，30 组
+**推荐搜索组数**：参见 Step 3 的「数据规模 → 最大搜索组数」表格，DL 模型遵循同一规则。
 
 ### Step 3: 基于数据规模调整搜索空间
 
@@ -172,16 +169,10 @@
 | 超参搜索空间设计结果（中间产物） | 写入 `lab/planning/layered_strategy_draft.json` 的 `hyperparameter_spaces` 字段 | lab |
 | 超参搜索空间摘要（人类可读） | 写入 `products/experiments/experiment_plan.md` 的"超参搜索空间"章节 | products |
 
-## 闸门（确认后进入下一 Workflow）
-
-进入 `workflows/03-evaluation-metrics-decision-gates.md` 前，必须确认：
-
-- [ ] 所有涉及的模型都有独立的超参搜索空间定义
-- [ ] 每个搜索空间包含：search_strategy、n_trials、space（超参字典）、fixed_params（固定参数）
-- [ ] 搜索范围基于数据规模做了调整（N < 1K 收紧、N > 50K 放宽）
-- [ ] 采样策略合理（小数据用 Grid、大数据用 Random）
-- [ ] 推荐搜索组数在合理范围内（9-50 组）
-- [ ] 防过拟合规则已应用（N/p < 10 限制树深度、N < 500 排除深层 DL）
-- [ ] learnability_score < 40 时搜索空间已大幅收紧
-- [ ] 超参搜索空间摘要已写入 experiment_plan.md
-- [ ] 确认记录已填写
+## 闸门确认 (Gate Check)
+- [ ] `lab/planning/layered_strategy_draft.json` 的 `hyperparameter_spaces` 字段已写入，`products/experiments/experiment_plan.md` 已写入超参搜索空间章节
+- [ ] 分层策略涉及的所有模型（排除基线 Dummy/Linear）均已定义超参搜索空间：树模型（n_estimators/max_depth/lr/subsample/colsample_bytree/reg_alpha/reg_lambda）、线性模型（C-alpha/penalty）、DL 模型（hidden_dims/lr/dropout/batch_size/weight_decay/activation）
+- [ ] 搜索空间已按数据规模调整（N<500→max 9 组，500-1K→27 组，1K-50K→81 组，50K-500K→125 组，≥500K→200 组）
+- [ ] 防过拟合规则已应用：N/p<10 时限制 max_depth≤3，N<500 时排除 2 层以上 DL，learnability_score<40 时收紧到 9 组
+- [ ] 每个模型的 `fixed_params` 已填写（objective/random_state/n_jobs 等固定值）
+- [ ] 可进入下一 Workflow

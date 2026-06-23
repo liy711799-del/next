@@ -24,13 +24,6 @@
 - [ ] 时序数据（如适用）：采样频率、缺失段、季节性分解已完成。
 - [ ] 文本数据（如适用）：长度分布、词表大小、语言分布已分析。
 - [ ] Top-5 缺失列和 Top-5 高基数列（unique_ratio > 0.8）已标注。
-- [ ] **可视化图表已生成**（5 张）：
-  - [ ] `lab/diagrams/01_numerical_distribution.png`：数值列分布直方图
-  - [ ] `lab/diagrams/01_categorical_distribution.png`：分类列类别分布条形图
-  - [ ] `lab/diagrams/01_missing_matrix.png`：缺失矩阵热力图
-  - [ ] `lab/diagrams/01_class_imbalance.png`：类别不平衡环形图
-  - [ ] `lab/diagrams/01_correlation_heatmap.png`：相关性热力图
-- [ ] `products/reports/data_profile_report.md` 已引用所有图表路径。
 
 ## 3. Schema 审计与任务定义 (Schema Audit & Task Definition)
 - [ ] schema_report.md 已生成，每一列都有完整的审计行（列名/类型/角色/单位/缺失率/约束）。
@@ -40,11 +33,6 @@
 - [ ] Y 列的分布已验证支持任务类型判定（分类：类别数 >= 2 且每类样本数 > 0；回归：Y 为连续值且 std > 0）。
 - [ ] 数据模态已正确识别（表格/时序/文本/图），并记录了模态特定的分析发现。
 - [ ] 可疑列（列名含 ID/flag/temp 等、全常量列、全空列）已标注并说明原因。
-- [ ] **可视化图表已生成**（3 张）：
-  - [ ] `lab/diagrams/02_data_type_distribution.png`：数据类型分布饼图
-  - [ ] `lab/diagrams/02_column_role_distribution.png`：列角色分布条形图
-  - [ ] `lab/diagrams/02_missing_rate_by_column.png`：缺失率分布条形图
-- [ ] `products/reports/schema_report.md` 已引用所有图表路径。
 
 ## 4. 质量评估 (Quality Assessment)
 - [ ] quality_report.md 包含明确的"通过/不通过"结论。
@@ -56,13 +44,6 @@
 - [ ] 类别不平衡分析（如为分类任务）：minority_ratio 已计算，风险等级已标注（< 0.1 Critical, < 0.2 Warning, >= 0.2 OK）。
 - [ ] 缺陷清单已按 High/Med/Low 严重等级分类，每条缺陷包含：影响列、缺失率/异常数、修复建议。
 - [ ] High 级缺陷已在进入 Phase 2 前修复或记录回退原因。
-- [ ] **可视化图表已生成**（5 张）：
-  - [ ] `lab/diagrams/03_missing_rate_bar.png`：缺失率分布条形图
-  - [ ] `lab/diagrams/03_outlier_boxplot.png`：异常值箱线图
-  - [ ] `lab/diagrams/03_correlation_heatmap.png`：相关性热力图（泄漏排查）
-  - [ ] `lab/diagrams/03_defect_severity.png`：缺陷严重等级分布图
-  - [ ] `lab/diagrams/03_missing_pattern.png`：缺失模式矩阵
-- [ ] `products/reports/quality_report.md` 已引用所有图表路径。
 
 ## 5. 数据切分 (Data Split)
 - [ ] data_split_plan.md 已生成，包含：train/val/test 切分比例、随机种子（整数）、分层策略。
@@ -72,11 +53,6 @@
 - [ ] 切分后的数据文件已保存到 `products/data/train.csv`、`products/data/val.csv`、`products/data/test.csv`。
 - [ ] 随机种子已固化，后续所有实验必须复用同一种子和切分策略。
 - [ ] 切分脚本 `lab/scripts/data_split.py` 可独立运行且带随机种子。
-- [ ] **可视化图表已生成**（3-4 张）：
-  - [ ] `lab/diagrams/04_target_distribution_split.png`：train/val/test Y 分布对比图
-  - [ ] `lab/diagrams/04_feature_distribution_overlay.png`：关键特征分布叠加图
-  - [ ] `lab/diagrams/04_sample_size_split.png`：样本量分布饼图
-- [ ] `products/reports/data_split_plan.md` 已引用所有图表路径。
 
 ## 6. 跨 Workflow 一致性
 - [ ] data_profile_report.md 中的 SHA256 与原始数据文件计算结果一致。
@@ -97,7 +73,6 @@
 | Schema 审计 | 通过/需返工 | | High/Med/Low | |
 | 质量评估 | 通过/需返工 | | High/Med/Low | |
 | 数据切分 | 通过/需返工 | | High/Med/Low | |
-| 可视化图表（共 16-17 张） | 齐全/缺失 | | High | |
 | SHA256 一致性 | 一致/不一致 | | High | |
 | 跨 Workflow 一致性 | 一致/不一致 | | High | |
 

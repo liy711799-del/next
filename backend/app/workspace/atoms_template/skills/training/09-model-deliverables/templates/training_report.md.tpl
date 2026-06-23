@@ -55,7 +55,7 @@ ${hyperparameters_json}
 
 ### 5.1 Loss 曲线
 
-![Training Loss](../../lab/experiments/${best_exp_id}/figures/training_loss.png)
+Loss 曲线数据请参考训练日志 `lab/experiments/${best_exp_id}/train.log`。
 
 ### 5.2 关键训练事件
 

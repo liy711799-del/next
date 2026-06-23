@@ -203,13 +203,10 @@ curl -sS -X POST http://matrix-prefect-server:4200/api/task_runs/filter \
 | 回写产物（评估） | `lab/experiments/exp_*/eval/test_metrics.json` | products |
 | 回写产物（评估） | `lab/experiments/exp_*/eval/evaluate.log` | products |
 
-## 闸门（Workflow 完成确认）
-
-- [ ] Job 已进入终态（COMPLETED / FAILED / CANCELLED）
-- [ ] COMPLETED → 产物分析 4 步（metadata / 抽样 / 对照预期 / 回写）全做
-- [ ] COMPLETED → 决策结果（decision_result.json）已读取并记录
-- [ ] FAILED → Prefect ERROR 日志已读取，失败原因已定位
-- [ ] FAILED → 已匹配失败配方，修代码后回到 Workflow 01
-- [ ] 执行记录已写入 lab/packaging/
-- [ ] 产物已回写到 lab/experiments/ 标准路径
-- [ ] 给用户呈现的总结格式符合 verifying.md §2 Step 4
+## 闸门确认 (Gate Check)
+- [ ] Job 已进入终态（COMPLETED / FAILED / CANCELLED），状态记录在 `lab/packaging/layer_{N}_execution_record.json`
+- [ ] 若 COMPLETED：产物分析 4 步已完成（metadata 列出 → 抽样核心产物内容 → 对照预期判定 ✓/✗ → 产物回写到 `lab/experiments/` 标准路径）
+- [ ] 回写产物齐全：`lab/experiments/exp_*/metrics.json` + `best_model.*` + `train.log`；`lab/experiments/layer_{N}_decision.json`；`lab/experiments/exp_*/eval/test_metrics.json` + `evaluate.log`
+- [ ] 若 FAILED：Prefect ERROR 日志已读取，失败 task 已定位，修复方案已匹配（见 debugging.md 失败配方表），同类错误未连续 >= 3 次
+- [ ] 若 CANCELLED：已执行进度已报告，已停止
+- [ ] 可进入下一 Workflow

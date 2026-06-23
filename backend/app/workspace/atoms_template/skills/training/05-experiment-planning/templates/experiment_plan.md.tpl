@@ -42,48 +42,47 @@
 
 ### Layer 1: 信号可学性验证
 
-- **描述**: ${description}
-- **固定配置**: 无（使用默认配置）
-- **变量**: ${variable_description}
-- **实验数**: ${n_experiments}
-
-| 实验 ID | 模型 | 角色 | 优先级 | 说明 |
-|---------|------|------|--------|------|
-| exp_l1_${model} | ${model} | ${role} | P1 | ${rationale} |
-
+- **搜索空间**: 全量模型 × 全量 FE 策略，使用默认超参快速验证
+- **变量**: model × fe_strategy
+- **模型候选**: Dummy/LogisticRegression/Ridge/Lasso/SVM/KNN/DecisionTree/RandomForest/XGBoost/LightGBM/CatBoost/AdaBoost/MLP/LinearRegression 等
+- **FE 候选**: e1（保守）/ e2（标准）/ e3（激进）/ e4（模态特化）/ e5（降维特化）
+- **预计实验数**: ${n_experiments_l1}
+- **固定配置**: 无
 - **通过条件**: ${pass_criteria_description}
 - **回退路径**: ${fallback_description}
 
-### Layer 2: 预处理配置确定
+### Layer 2: FE 策略确定
 
-- **描述**: ${description}
-- **固定配置**: Layer 1 最优模型 + 默认目标/窗口/特征
-
-#### 子层 2a: ${sub_layer_name}
-
-| 变量值 | 固定配置 | 决策规则 |
-|--------|---------|---------|
-| ${value1} | ${fixed} | ${decision_rule} |
-
-#### 子层 2b: ${sub_layer_name}
-
-...
-
+- **搜索空间**: 固定 Layer 1 最优模型，搜索所有 FE 策略
+- **变量**: fe_strategy（仅变这一项）
+- **固定项**: model ← 来自 Layer 1 真实结果
+- **预计实验数**: 5
 - **通过条件**: ${pass_criteria_description}
 - **回退路径**: ${fallback_description}
 
-### Layer 3: 特征工程确定
+### Layer 3: 模型架构与窗口确定
 
-...
+- **搜索空间**: 固定最优模型+FE，搜索网络架构、输入/输出窗口
+- **变量**: architecture × input_window × output_window
+- **固定项**: model + fe_strategy ← 来自 Layer 1/2 真实结果
+- **预计实验数**: 12
+- **通过条件**: ${pass_criteria_description}
+- **回退路径**: ${fallback_description}
 
-### Layer 4: 模型架构选型
+### Layer 4: 损失函数与训练策略确定
 
-...
+- **搜索空间**: 固定全部上游配置，搜索损失函数和优化器
+- **变量**: loss_function × optimizer × lr_scheduler
+- **固定项**: model + fe + arch + window ← 来自 Layer 1/2/3 真实结果
+- **预计实验数**: 15
+- **通过条件**: ${pass_criteria_description}
+- **回退路径**: ${fallback_description}
 
 ### Layer 5: 超参精调
 
-- **描述**: ${description}
-- **固定配置**: Layer 1-4 所有最优配置
+- **搜索空间**: 固定全部配置，仅搜索细粒度超参（学习率/dropout/batch_size/weight_decay）
+- **变量**: hyperparams（15 组 Random Search）
+- **固定项**: model + fe + arch + window + loss ← 来自 Layer 1/2/3/4 真实结果
 - **搜索策略**: Random Search，${n_trials} 组
 - **回退**: 无（本层为最终层，直接输出最优配置）
 
@@ -184,7 +183,7 @@
 - **实验输出目录**: `lab/experiments/{exp_id}/`
 - **每组实验产出**: `best_model.pkl/.pth`, `metrics.json`, `train.log`, `config.json`, `feature_pipeline.pkl`
 - **评估输出目录**: `lab/experiments/{exp_id}/eval/`
-- **评估产出**: `lab/experiments/{exp_id}/eval/test_metrics.json`, `lab/experiments/{exp_id}/eval/uncertainty_results.json`, `lab/experiments/{exp_id}/eval/figures/*.png`
+- **评估产出**: `test_metrics.json`, `uncertainty_results.json`
 
 ---
 
@@ -214,8 +213,8 @@ python lab/scripts/exp_l1_${model}/train.py --config lab/scripts/exp_l1_${model}
 将各层实验结果汇总，最终选出最优配置。
 
 ### Step 5: 回传结果
-将 `lab/experiments/` 目录回传给 08_deliverables skill 生成最终报告。
+将 `lab/experiments/` 目录回传给 09-model-deliverables skill 生成最终报告。
 
 ---
 
-*本计划由 experiment-planning skill v3.0 自动生成，采用分层递进策略。所有决策基于上游报告的具体发现。*
+*本计划由 05-experiment-planning skill v3.0 自动生成，采用分层递进策略。所有决策基于上游报告的具体发现。*

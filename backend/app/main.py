@@ -447,6 +447,78 @@ def api_run_input(
     return {"ok": True, "enqueued": True, "user_turn_id": user_turn_id, "queue_position": queue_position}
 
 
+# ---------------------------------------------------------------------------
+# LangGraph 编排：AutoML 9-Phase 流水线（混合架构）
+# 流程控制（顺序/6-7-8 分层循环/Phase 8 异步等待/断点续跑/动态停机）由图保证；
+# 每个 phase node 内部仍跑现有 ATOMS agent，复用同一 run 的 SSE 事件契约（前端零改动）。
+# ---------------------------------------------------------------------------
+@app.post("/api/projects/{project_id}/runs/{run_id}/pipeline/start")
+def api_pipeline_start(
+    project_id: str,
+    run_id: str,
+    payload: dict,
+    x_project_id: str | None = Header(default=None, alias="X-Project-Id"),
+):
+    _verify_project_access(project_id, x_project_id)
+    try:
+        from .orchestration.service import pipeline_service
+    except ModuleNotFoundError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"orchestration_dependency_missing:{e.name} — 请在项目根目录运行 make install 或 uv sync 后重启后端",
+        ) from e
+
+    task_desc = ""
+    state_kwargs: dict = {}
+    if isinstance(payload, dict):
+        task_desc = str(payload.get("task_desc") or payload.get("text") or payload.get("goal") or "")
+        for k in (
+            "max_layers", "max_retries_per_layer", "max_total_trials",
+            "max_wall_time_s", "job_timeout_s", "auto_confirm",
+        ):
+            if k in payload and payload[k] is not None:
+                state_kwargs[k] = payload[k]
+
+    return pipeline_service.start(
+        project_id=project_id, run_id=run_id, task_desc=task_desc, **state_kwargs
+    )
+
+
+@app.post("/api/projects/{project_id}/runs/{run_id}/pipeline/resume")
+def api_pipeline_resume(
+    project_id: str,
+    run_id: str,
+    payload: dict,
+    x_project_id: str | None = Header(default=None, alias="X-Project-Id"),
+):
+    """外部监控在 Phase 8 job 终态后唤醒图，回填 job 产物。
+
+    payload 形如：{"passed": true, "metrics": {...}, "best_config": {...}}。
+    """
+    _verify_project_access(project_id, x_project_id)
+    from .orchestration.service import pipeline_service
+
+    resume_value = payload if isinstance(payload, dict) else {}
+    return pipeline_service.resume(
+        project_id=project_id, run_id=run_id, resume_value=resume_value
+    )
+
+
+@app.get("/api/projects/{project_id}/runs/{run_id}/pipeline/state")
+def api_pipeline_state(
+    project_id: str,
+    run_id: str,
+    x_project_id: str | None = Header(default=None, alias="X-Project-Id"),
+):
+    _verify_project_access(project_id, x_project_id)
+    from .orchestration.service import pipeline_service
+
+    try:
+        return pipeline_service.get_state(project_id=project_id, run_id=run_id)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"pipeline_state_error: {e}")
+
+
 @app.post("/api/projects/{project_id}/runs/{run_id}/stop")
 def api_run_stop(
     project_id: str,

@@ -63,7 +63,7 @@
 1. 从 model_card.json 提取 `reproduction_command`
 2. 验证命令格式：
    - 包含 `python` 可执行文件
-   - 包含脚本路径（如 `lab/scripts/exp_{FE}_{MODEL}/train.py`）
+   - 包含脚本路径（如 `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/train.py`）
    - 包含 `--config` 参数和配置文件路径
    - 包含 `--seed` 参数和种子值
 3. 验证配置文件路径指向的文件存在
@@ -86,13 +86,7 @@
 
 如不一致，需排查原因并记录到自检报告中。
 
-### Step 4: 实验日志归档（复制，非移动）
-
-1. 读取 `lab/experiments/experiment_log.csv`（执行期权威源）
-2. 将完整内容**复制**写入 `products/experiments/experiment_log.csv`（交付归档副本）
-3. 不得直接 WriteFile 到 `products/experiments/experiment_log.csv` 而跳过 lab 源
-
-### Step 5: 交付物自检报告
+### Step 4: 交付物自检报告
 
 生成 `products/reports/deliverables_readiness_report.md`，包含：
 
@@ -115,22 +109,70 @@
 | 复现命令 | 可用/不可用 | ${issue} | High | ${fix} |
 | 最优模型一致性 | 一致/不一致 | ${issue} | High | ${fix} |
 
+### Step 5: 回退与修复流程
+
+当自检发现 High 级缺陷时，必须按以下流程修复，禁止在缺陷未修复的情况下标记为"完成"。
+
+#### 5.1 SHA256 不一致修复
+
+| 场景 | 原因分析 | 修复步骤 |
+|:---|:---|:---|
+| 数据 SHA256 不匹配 | 数据文件被修改或路径指向错误文件 | 1. 确认 `input/raw/` 中文件未被改动；2. 重新计算 SHA256 并更新 model_card.json；3. 若数据确实变了，记录变更原因并回退到 Phase 1 重新切分 |
+| 代码 SHA256 不匹配 | 代码文件在打包后被修改 | 1. 对比 `lab/scripts/exp_*/` 中源文件与 `products/models/model_v1/` 中副本；2. 用源文件覆盖副本；3. 重新计算 SHA256 并更新 model_card.json |
+| DL 架构代码 SHA256 不匹配 | architecture_code_*.py 被修改 | 1. 用 `lab/scripts/architecture_code_{model_id}.py` 覆盖 model_v1 中的副本；2. 重新计算并更新 |
+
+#### 5.2 模型加载失败修复
+
+| 场景 | 原因分析 | 修复步骤 |
+|:---|:---|:---|
+| .pkl 无法加载 | pickle 版本不兼容或文件损坏 | 1. 检查 Python 版本是否一致；2. 从 `lab/experiments/exp_best/` 重新复制模型权重；3. 若仍失败，回退到 Phase 8 重新执行最优实验 |
+| .pth 无法加载 | state_dict 键不匹配或架构代码变更 | 1. 确认 `architecture_code_{model_id}.py` 与训练时使用版本一致；2. 检查 model_state_dict 键名是否匹配；3. 若架构变更，必须回退到 Phase 4 重新设计架构 |
+| feature_pipeline.pkl 无法加载 | sklearn 版本不兼容 | 1. 检查 scikit-learn 版本；2. 从最优实验代码包重新生成 pipeline；3. 若版本不兼容，锁定版本并重新执行 Phase 6 特征工程代码 |
+
+#### 5.3 复现命令验证失败修复
+
+| 场景 | 原因分析 | 修复步骤 |
+|:---|:---|:---|
+| 命令格式错误 | model_card.json 中 reproduction_command 字段不完整 | 1. 按格式要求补全：`python {script_path} --config {config_path} --seed {seed}`；2. 验证指向的文件存在 |
+| 配置文件路径不存在 | 路径拼写错误或文件被移动 | 1. 确认 `config.json` 在 `products/models/model_v1/` 中存在；2. 更新 reproduction_command 中的路径 |
+| 命令执行报错 | 依赖缺失或代码不完整 | 1. 检查 inference.py 是否包含所有 import；2. 检查 model_v1/ 中所有文件是否齐全；3. 若代码缺失，回退到 Phase 6/7 补充生成 |
+
+#### 5.4 最优模型一致性检查失败修复
+
+| 场景 | 原因分析 | 修复步骤 |
+|:---|:---|:---|
+| 实验 ID 不一致 | 复制了非最优模型 | 1. 重新从 experiment_log.csv 按主指标排序找最优；2. 用正确实验覆盖 model_v1/ 目录；3. 重新生成 model_card.json |
+| 验证集指标不一致 | 读取了错误的指标字段 | 1. 确认从 metrics.json 中读取的是验证集指标（非训练集）；2. 更新 model_card.json 中的 performance 区块 |
+
+#### 5.5 修复后重新验证
+
+任何修复完成后，必须回到 Step 1 重新执行全部验证流程。修复次数记录到 `deliverables_readiness_report.md` 的"修复历史"区块：
+
+```markdown
+## 修复历史
+
+| 轮次 | 缺陷项 | 修复动作 | 修复后验证结果 |
+|:---|:---|:---|:---|
+| 1 | ${item} | ${action} | 通过/仍失败 |
+```
+
+若同一缺陷连续修复 2 次仍不通过，停止修复并升级给用户处理。
+
 ## 3. 产出物
 
 | 产出物 | 路径 | 类型 |
 |:---|:---|:---|
 | 所有交付物 | `products/` 目录 | products |
-| 可复现性验证记录 | 写入 `products/reports/deliverables_readiness_report.md` | products |
-| 最优模型一致性确认 | 写入 `products/reports/deliverables_readiness_report.md` | products |
+| 可复现性验证记录 | 写入 deliverables_readiness_report.md | products |
+| 最优模型一致性确认 | 写入 deliverables_readiness_report.md | products |
 | 交付物自检报告 | `products/reports/deliverables_readiness_report.md` | products |
 
-## 闸门（Skill 完成确认）
-
-在宣布本 skill 完成前，必须逐项确认所有交付物齐全并追加"确认记录"（日期/确认人/结论/疑点与后续动作）。最少确认：
-
-- **交付物清单全部打勾**：training_report.md、test_report.md、model_card.json、model weights、feature_pipeline.pkl、config.json、inference.py、experiment_plan.json、experiment_log.csv、最优实验产出均已存在且内容完整。
-- 数据 SHA256 与原始数据文件一致（train/val/test 三个文件逐一比对）。
-- 代码 SHA256 与最优实验代码包中 4 个 .py 文件一致（train.py + evaluate.py + shap_analysis.py + uncertainty_analysis.py）。
-- reproduction_command 格式正确且可直接运行（包含 python + 脚本路径 + --config + --seed）。
-- 实验日志中的最优模型 = 模型卡片中的模型，一致性确认（实验 ID、模型名、FE 策略、验证集指标、超参数五者一致）。
-- 交付物自检报告已生成，结论为"通过"。如有"需返工"项，严重程度为 High 的必须修复后重新确认。
+## 闸门确认 (Gate Check)
+- [ ] 交付物清单 10 项全部核对：`training_report.md` / `test_report.md` / `model_card.json` / `model.{pth,pkl}` / `feature_pipeline.pkl` / `experiment_plan.json` / `experiment_log.csv` / `inference.py` / `lab/scripts/exp_*/` 源代码 / `exp_best/` 完整
+- [ ] 数据 SHA256 验证通过：train.csv / val.csv / test.csv 的 model_card.json 记录值与实际计算值一致
+- [ ] 代码 SHA256 验证通过：4 个 .py 文件的 model_card.json 记录值与实际计算值一致
+- [ ] reproduction_command 格式验证通过（含 python + 脚本路径 + --config + --seed），配置文件路径指向的文件存在
+- [ ] 最优模型一致性检查 5 项通过：实验 ID / 模型名 / FE 策略 / 验证集主指标 / 超参数与 experiment_log.csv 一致
+- [ ] `products/reports/deliverables_readiness_report.md` 已生成，含清单核对结果 + 可复现性验证结果 + 最优模型一致性结果 + 自检结论
+- [ ] 若有 High 级缺陷：已按修复流程修复，修复历史已记录，同一缺陷未连续修复 2 次仍不通过
+- [ ] 可进入下一 Workflow

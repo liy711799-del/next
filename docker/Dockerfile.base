@@ -1,7 +1,7 @@
 # next-legacy Agent 依赖层（core + ML，单层 base）
 # Build context: monorepo 根 /tmp（next-legacy/ + Atoms-next/agent-tools/）
 # 对齐 pyproject.toml [project.dependencies] + [project.optional-dependencies.ml]
-FROM python:3.12-bookworm
+FROM python:3.11.9-slim-bookworm
 
 RUN rm -f /etc/apt/sources.list.d/* && \
     echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian/ bookworm main" > /etc/apt/sources.list && \

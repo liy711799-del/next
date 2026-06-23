@@ -60,16 +60,7 @@
 |--------|--------|---------|---------|------|
 | ${FA1} | ${FB1} | ${STRENGTH1} | 加性/乘积/阈值 | ${SUGGESTION1} |
 
-## 7. 可视化图表
-
-| 图表名称 | 文件路径 | 说明 |
-|---------|---------|------|
-| Pearson 相关性热力图 | `lab/diagrams/01_correlation_heatmap_pearson.png` | 所有数值特征间的 Pearson 相关矩阵 |
-| Spearman 相关性热力图 | `lab/diagrams/01_correlation_heatmap_spearman.png` | 所有数值特征间的 Spearman 秩相关矩阵 |
-| 互信息 Top-20 条形图 | `lab/diagrams/01_mutual_info_bar.png` | 各特征与 Y 的互信息值排名 Top-20 |
-| 特征-目标关系图 | `lab/diagrams/01_feature_target_scatter_top5.png`（回归）或 `01_feature_distribution_by_class_top5.png`（分类） | Top-5 特征与目标的关系可视化 |
-
-## 8. 确认记录
+## 7. 确认记录
 
 | 日期 | 确认人 | 结论 | 备注 |
 |------|--------|------|------|

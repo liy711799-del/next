@@ -8,13 +8,6 @@ version: 2.1
 
 > 本 Skill 是 AutoML 流水线的 Phase 1：在任何分析/建模之前，先把数据讲清楚（分布、Schema、质量、任务类型、切分策略）。禁止在未完成数据理解的情况下进入特征工程或模型选型。
 
-## 落盘约定
-
-- **只读输入**：`input/raw/`（用户原始数据，禁止 WriteFile 写入）
-- **过程脚本/图表**：`lab/scripts/`、`lab/diagrams/`
-- **最终交付**：`products/reports/data_profile_report.md`、`products/reports/schema_report.md`、`products/reports/quality_report.md`、`products/reports/data_split_plan.md`；切分数据 `products/data/train.csv`、`val.csv`、`test.csv`
-- **WriteFile 硬约束**：报告必须使用 `products/reports/` 完整路径，禁止根目录裸文件名
-
 ## 1. 前置依赖（必须）
 
 - 原始数据文件已置于 `input/raw/` 目录（CSV/Excel/Parquet/文本文件等）
@@ -24,7 +17,7 @@ version: 2.1
 
 ## 2. 核心方法论 (Core Method)
 
-- **Profile-First（画像优先）**：在提出任何假设或特征工程方案前，必须先完成统计画像。先跑 `.describe()` + 缺失率 + 分布直方图，覆盖所有数值列和分类列，识别零膨胀/长尾/多峰/类别不平衡等分布异常，再基于具体统计值提出结论。
+- **Profile-First（画像优先）**：在提出任何假设或特征工程方案前，必须先完成统计画像。先跑 `.describe()` + 缺失率，覆盖所有数值列和分类列，识别零膨胀/长尾/多峰/类别不平衡等分布异常，再基于具体统计值提出结论。
 - **Schema-Audit（Schema 审计）**：列名/类型/单位/缺失率/异常值必须逐一审计，不得跳过任何列。对照业务背景核对每列的语义（如"温度"列单位是℃还是℉、"时间"列格式是否统一），发现类型错误（数值存为字符串、日期未解析）必须记录在 schema_report 中。
 - **Quality-Gate（质量闸门）**：质量报告必须输出明确的"通过/不通过"结论和可操作的缺陷清单。按严重等级（High/Med/Low）分类缺陷，High 级缺陷（如目标列缺失率 > 30%、主键重复）必须在进入 Phase 2 前修复或记录回退原因。
 - **Task-Contract（任务契约）**：任务类型（分类/回归/聚类/异常检测/时序）必须明确判定并固化。Y 列为连续数值 → 回归；Y 列为离散类别 → 分类；无 Y 列 → 聚类/异常检测。判定结果写入 `data_split_plan.md` 的 `task_type` 字段，后续所有实验基于同一任务定义。
@@ -49,32 +42,24 @@ version: 2.1
 </role>
 
 <rule>
-1. **必须先输出统一 plan 并确认（强制）**：执行本次任务涉及的**第一个 workflow**之前，必须先输出一份覆盖本 skill 全部 workflows（01-04）的统一 plan 供用户确认（确认后再执行）。
-   - plan 必须逐 workflow 列出强制产出物清单（逐项列文件名/路径），并声明 `lab/`（过程） vs `products/`（最终）分区与落点。
-   - plan 必须包含"产出物对照表"，逐条对照 workflows 文件中的 `## 产出物` 清单逐行复制；可选项也必须明确 Yes/No。
+1. **执行前确认（强制）**：执行本 Skill 前需向用户确认将执行的 Workflow 列表和主要产出物路径。
 2. **画像必须在假设前（强制）**：禁止在未产出 `data_profile_report.md` 前提出特征工程方案或模型建议。
 3. **任务类型必须明确（强制）**：分类（二分类/多分类）/回归（表格/时序）/聚类/异常检测/文本分类——不允许模糊描述。
 4. **质量闸门必过（强制）**：`quality_report.md` 必须包含明确的"通过/不通过"结论、缺陷清单和修复建议。
 5. **数据切分契约固化（强制）**：train/val/test 的切分比例、随机种子、分层策略必须写入 `data_split_plan.md` 并在后续实验中复用。
 6. **模态感知（强制）**：文本数据必须做长度/词表/语言分布分析；时序数据必须做采样频率/缺失段分析。
 7. **Workflow 闸门（强制）**：每个 workflow 的产出物必须经确认无误并记录确认记录后，才允许进入下一个 workflow。
-8. **SHA256 固化（强制）**：原始数据文件的 SHA256 必须在 workflow01 中计算并记录，后续所有报告和配置中引用该 SHA256。
-9. **Visualization-Complete（可视化完整）**：每个关键分析步骤必须生成配套的可视化图表，保存到 `lab/diagrams/` 目录，文件名统一为 `{workflow_id}_{chart_name}.png`。报告中必须引用对应图表路径。强制图表清单：
-   - Workflow 01（画像）：数值列分布直方图、分类列类别分布条形图、缺失矩阵热力图、类别不平衡环形图
-   - Workflow 02（Schema）：数据类型分布饼图、列角色分布条形图
-   - Workflow 03（质量）：缺失率分布条形图、异常值箱线图、相关性热力图、缺陷严重等级分布图
-   - Workflow 04（切分）：train/val/test Y 分布对比图、关键特征分布叠加图
+8. **逐 Workflow 独立执行（强制）**：每个 workflow 必须独立加载、独立执行、独立产出。**禁止**编写单个脚本（如 `phase1_all.py`）一次性产出所有 workflow 的产出物。**禁止**跳过某个 workflow 的闸门直接进入下一个。编排器必须通过 `UseSkill(name, resource="workflows/xx.md")` 逐个加载每个 workflow 文件，确保每个 workflow 的 SOP 和过程约束进入上下文。
+9. **SHA256 固化（强制）**：原始数据文件的 SHA256 必须在 workflow01 中计算并记录，后续所有报告和配置中引用该 SHA256。
 </rule>
 
 <thinking>
 在每一步给出结论前，强制回答：
-1) 数据源文件路径是否确认？文件格式（CSV/Excel/Parquet）、编码（UTF-8/GBK）、文件大小、行数、列数是否已记录？SHA256 是否已计算并写入 data_profile_report？
-2) 统计画像是否覆盖了所有数值列（describe + 分布直方图 + 零膨胀/长尾/多峰检测）和分类列（value_counts + 类别平衡度）？是否存在未处理的 datetime 列？
-3) Schema 审计是否逐列核对了列名/类型/单位/缺失率？是否存在类型错误（数值存为字符串、日期未解析、布尔列含非 True/False 值）？
-4) 质量评估是否覆盖了缺失值（按列统计 missing_rate）/异常值（IQR 或 Z-score）/重复值（主键唯一性）/不合理值（如年龄 > 150）/泄漏嫌疑（与目标 |r| > 0.99 的特征）？缺陷清单是否按 High/Med/Low 分级？
-5) 任务类型判定是否合理？Y 列的分布是否支持该判定（分类：类别数 ≥ 2；回归：Y 为连续值）？数据模态（表格/时序/文本/图）是否正确识别？
-6) 数据切分策略是否考虑了任务类型？分类：StratifiedSplit 保持 Y 分布；时序：时间序切分（禁止 shuffle）；切分后是否验证了三集合的目标分布一致性（KS 检验 p > 0.05）？随机种子是否固化为整数？
-7) 当前 workflow 的产出物（data_profile_report.md / schema_report.md / quality_report.md / data_split_plan.md）是否齐全，确认记录是否可追溯？
+1) 统计画像是否覆盖了所有数值列（describe + 零膨胀/长尾/多峰检测）和分类列（value_counts + 类别平衡度）？是否存在未处理的 datetime 列？
+2) Schema 审计是否逐列核对了列名/类型/单位/缺失率？是否存在类型错误（数值存为字符串、日期未解析、布尔列含非 True/False 值）？
+3) 质量评估是否覆盖了缺失值（按列统计 missing_rate）/异常值（IQR 或 Z-score）/重复值（主键唯一性）/不合理值（如年龄 > 150）/泄漏初筛（|r| > 0.99 的特征标记为"疑似泄漏"并移交 Phase 2，本 Phase 不做排除决策、不做树模型/时序/消融分析）？缺陷清单是否按 High/Med/Low 分级？
+4) 任务类型判定是否合理？Y 列的分布是否支持该判定（分类：类别数 ≥ 2；回归：Y 为连续值）？数据模态（表格/时序/文本/图）是否正确识别？
+5) 数据切分策略是否考虑了任务类型？分类：StratifiedSplit 保持 Y 分布；时序：时间序切分（禁止 shuffle）；切分后是否验证了三集合的目标分布一致性（KS 检验 p > 0.05）？随机种子是否固化为整数？
 </thinking>
 </instruction>
 
@@ -93,5 +78,8 @@ version: 2.1
   - `templates/data_split_plan.md.tpl`
 - **References**:
   - `references/modality_specific_checks.md`
+  - `references/meta_knowledge.md`
+  - `references/task_type_matrix.md`
 - **Checklists**:
   - `checklists/readiness_check.md`
+

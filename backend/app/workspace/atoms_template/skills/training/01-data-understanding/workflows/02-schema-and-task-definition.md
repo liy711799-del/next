@@ -39,9 +39,9 @@
 
 | Y 列特征 | 判定任务类型 | 模态 |
 |---------|-------------|------|
-| 二值（0/1/True/False/是/否），仅 2 个类别 | 二分类 | 表格 |
-| 离散值，3-20 个类别 | 多分类 | 表格 |
-| 连续数值 | 回归 | 表格 |
+| 离散值，n_unique ≤ 2 | 二分类 | 表格 |
+| 离散值，3 ≤ n_unique ≤ min(50, N×0.05) | 多分类 | 表格 |
+| 连续数值或 n_unique > min(50, N×0.05) | 回归或有序回归 | 表格 |
 | 时间序列上的连续值 | 时序回归 | 时序 |
 | 无 Y 标签，需自动分组 | 聚类 | 表格 |
 | 无 Y 标签，需识别异常 | 异常检测 | 表格 |
@@ -107,44 +107,25 @@
 | TF-IDF + LogisticRegression | 通用文本分类 | F1 > majority |
 | fastText | 大规模文本 | F1 基准值 |
 
-### Step 5: 可视化图表生成
+### Step 5: 生成 Schema 报告
 
-**生成以下图表**，保存到 `lab/diagrams/` 目录：
-
-| 图表名称 | 文件名 | 说明 |
-|---------|--------|------|
-| 数据类型分布饼图 | `02_data_type_distribution.png` | 各数据类型（int/float/object/datetime/bool）的占比饼图 |
-| 列角色分布条形图 | `02_column_role_distribution.png` | X 特征/Y 目标/元数据/排除列的数量分布 |
-| 缺失率分布条形图 | `02_missing_rate_by_column.png` | 按列展示缺失率，按严重程度排序 |
-| 任务类型判定树 | `02_task_decision_tree.png`（可选） | 任务类型判定的决策树可视化 |
-
-### Step 6: 生成 Schema 报告
-
-将 Step 1-4 的结果和 Step 5 的图表路径汇总填入 `products/reports/schema_report.md`（使用模板 `templates/schema_report.md.tpl`）。
+将 Step 1-4 的结果汇总填入 `products/reports/schema_report.md`（使用模板 `templates/schema_report.md.tpl`）。
 
 **强制要求**：
 - 每一列必须有完整的审计行（列名/类型/角色/单位/缺失率/约束）
 - 任务类型必须明确写出，判定依据必须清楚
 - 基线策略必须与任务类型匹配
 - 可疑项必须标注并给出原因
-- 报告中必须引用 Step 5 生成的图表路径
 
 ## 产出物
 
 - `products/reports/schema_report.md`：Schema 审计报告（列审计 + 任务类型 + 基线策略）
 - `lab/scripts/schema_audit.py`：Schema 审计脚本（可独立运行）
-- `lab/diagrams/02_data_type_distribution.png`：数据类型分布饼图
-- `lab/diagrams/02_column_role_distribution.png`：列角色分布条形图
-- `lab/diagrams/02_missing_rate_by_column.png`：缺失率分布条形图
 
-## 闸门（确认后进入下一 Workflow）
-
-在进入 `workflows/03-quality-assessment.md` 前，必须确认：
-- **强制产出物是否齐全**：`schema_report.md`、`schema_audit.py` 已生成
-- **可视化图表是否齐全**：3 张图表均已生成并保存到 `lab/diagrams/` 目录
-- `schema_report.md` 中每一列都有完整的审计行
-- `schema_report.md` 已引用所有图表的路径
-- 任务类型已明确判定，判定依据清楚
-- 基线策略与任务类型匹配
-- 可疑项已标注并说明原因
-- 确认记录已追加到 `schema_report.md` 末尾
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/schema_report.md` 已生成，每列含完整审计行（列名/类型/角色/单位/缺失率/约束）
+- [ ] `lab/scripts/schema_audit.py` 已生成，可独立运行
+- [ ] 任务类型已明确写出，判定依据清楚
+- [ ] 基线策略与任务类型匹配
+- [ ] 可疑项已标注并给出原因
+- [ ] 可进入下一 Workflow

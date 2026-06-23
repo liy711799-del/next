@@ -1,19 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
-import { parseTokenFields } from '@/api/authSession'
 import { establishSessionUser, setAuthToken } from '@/api/client'
 import { useAuth } from '@/store/auth'
-
-function parseOAuthCallbackTokens(searchParams: URLSearchParams) {
-  const expiresInRaw = searchParams.get('expiresIn') ?? searchParams.get('expires_in')
-  const expiresIn = expiresInRaw != null ? Number(expiresInRaw) : null
-  return parseTokenFields({
-    accessToken: searchParams.get('accessToken') ?? searchParams.get('access_token') ?? '',
-    refreshToken: searchParams.get('refreshToken') ?? searchParams.get('refresh_token') ?? undefined,
-    expiresIn: Number.isFinite(expiresIn) ? expiresIn : undefined,
-  })
-}
 
 export function FeishuCallback() {
   const navigate = useNavigate()
@@ -31,16 +20,16 @@ export function FeishuCallback() {
       return
     }
 
-    const parsed = parseOAuthCallbackTokens(searchParams)
-    if (!parsed?.accessToken) {
+    const accessToken = searchParams.get('accessToken')?.trim() ?? ''
+    if (!accessToken) {
       navigate('/login?feishu_error=missing_token', { replace: true })
       return
     }
 
     const finalize = async () => {
       try {
-        const user = await establishSessionUser(parsed.accessToken)
-        setSession(parsed.accessToken, user, parsed)
+        const user = await establishSessionUser(accessToken)
+        setSession(accessToken, user)
         navigate('/', { replace: true })
       } catch {
         setAuthToken(null)

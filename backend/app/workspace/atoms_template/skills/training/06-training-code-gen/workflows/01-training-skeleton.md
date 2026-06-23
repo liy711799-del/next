@@ -32,17 +32,82 @@
   - 通过 → 生成当前层代码
   - 不通过 → 触发回退，不生成当前层代码，返回 Phase 5 修改计划
 
-### Step 2: 提取 FE 策略代码
+### Step 2: 内嵌 FE 策略代码（自包含，禁止运行时引用外部文件）
 
-从 `fe_report.md` 和 `products/` 中提取每个 FE 策略（e1/e2/e3...）对应的特征工程代码：
+> **自包含铁律**：FE pipeline 代码必须在代码生成时**物理复制**到 train.py 中（或提取到同目录的 `fe_pipeline.py` 后 import）。运行时禁止 `import fe_e1` 或 `from fe_eX import ...` 等任何对**实验目录之外** .py 文件的引用。同目录内的 import（如 `from fe_pipeline import apply_fe`）是允许的。
 
-| FE 策略 | 来源文件 | 提取内容 |
-|---------|---------|---------|
-| e1 | fe_e1.py / fe_report.md | 清洗/编码/构造/降维/选择的具体代码 |
-| e2 | fe_e2.py / fe_report.md | 清洗/编码/构造/降维/选择的具体代码 |
-| e3 | fe_e3.py / fe_report.md | 清洗/编码/构造/降维/选择的具体代码 |
+**内嵌操作规范**（对每个 FE 策略 e1/e2/e3... 逐一执行）：
 
-### Step 2.5: 读取并内嵌 DL 网络架构代码（条件执行）
+**2a. 读取源文件**：读取 `lab/scripts/fe_e{N}.py` 的全部内容。
+
+**2b. 提取以下 4 部分代码并嵌入到 train.py 的 `fe_pipeline()` 函数体中**：
+
+| 部分 | 提取规则 | 嵌入位置 |
+|------|---------|---------|
+| ① import 语句 | 提取 fe_e{N}.py 中 `from sklearn...` / `import category_encoders...` 等第三方库 import（不复制 `import os/sys/json` 等已在 train.py 顶部存在的标准库） | train.py 顶部 `# === FE 依赖 import ===` 区域 |
+| ② 辅助函数/类 | 提取 fe_e{N}.py 中自定义的 `def` / `class`（如 `class CustomTransformer(BaseEstimator, TransformerMixin)`） | train.py 的 `fe_pipeline()` 函数之前 |
+| ③ Pipeline 构建逻辑 | 提取 `ColumnTransformer` / `Pipeline` / `make_pipeline` 的构建代码 | `fe_pipeline()` 函数体内 |
+| ④ fit/transform 逻辑 | 提取 `pipeline.fit(X_train)` + `pipeline.transform(X_val/X_test)` 的调用逻辑，适配 `fe_pipeline(raw_train, raw_val, raw_test, config)` 签名 | `fe_pipeline()` 函数体内 |
+
+**2c. 禁止保留的内容**：
+- ❌ `from fe_e1 import ...`（运行时跨目录 import）
+- ❌ `sys.path.append(os.path.join(..., "lab/scripts"))`（路径 hack）
+- ❌ `exec(open("lab/scripts/fe_e1.py").read())`（动态执行外部文件）
+- ❌ 任何 `open("lab/...")` 或 `open("products/...")` 的硬编码路径读取
+
+**2d. 内嵌后 fe_pipeline() 示例结构**：
+
+```python
+# === FE 依赖 import（从 fe_e{N}.py 提取的第三方库）===
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import KNNImputer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+# ... 其他 fe_e{N}.py 中使用的第三方 import
+
+# === FE 辅助类/函数（从 fe_e{N}.py 提取）===
+class OutlierClipper(BaseEstimator, TransformerMixin):
+    """从 fe_e{N}.py 提取的自定义 Transformer"""
+    def __init__(self, lower_pct=0.01, upper_pct=0.99): ...
+    def fit(self, X, y=None): ...
+    def transform(self, X): ...
+
+def fe_pipeline(raw_train, raw_val, raw_test, config):
+    """
+    FE 策略 e{N}: {策略描述}
+    来源: fe_e{N}.py（代码已在生成时完整内嵌，运行时不依赖外部文件）
+    """
+    target_col = config["target_column"]
+    
+    # --- 1. 数据清洗（从 fe_e{N}.py 提取）---
+    # ... 具体的清洗代码 ...
+    
+    # --- 2. 编码/缩放（从 fe_e{N}.py 提取）---
+    numeric_features = [...]
+    categorical_features = [...]
+    preprocessor = ColumnTransformer(transformers=[...])
+    
+    # --- 3. 特征构造（从 fe_e{N}.py 提取）---
+    # ... 具体的构造代码 ...
+    
+    # --- 4. 降维（从 fe_e{N}.py 提取，若适用）---
+    # ...
+    
+    # --- 5. 特征选择（从 fe_e{N}.py 提取）---
+    # ...
+    
+    # --- 6. 组装 Pipeline 并 fit/transform ---
+    pipeline = Pipeline(steps=[...])
+    X_train = pipeline.fit_transform(raw_train, y_train)
+    X_val = pipeline.transform(raw_val)
+    X_test = pipeline.transform(raw_test)
+    
+    return X_train, X_val, X_test, pipeline
+```
+
+### Step 2.5: 内嵌 DL 网络架构代码（条件执行，自包含）
+
+> **自包含铁律**：DL 架构代码（nn.Module 类 + 工厂函数）必须在代码生成时**物理复制**到 train.py 中（或提取到同目录的 `model_arch.py` 后 import）。运行时禁止 `from architecture_code_mlp import MLPModel` 等任何对**实验目录之外** .py 文件的引用。同目录内的 import 是允许的。config.json 中禁止存储外部文件路径。
 
 **触发条件**：experiment_plan.json 的 `hyperparameter_spaces` 中，当前层实验涉及的模型包含 `architecture_file` 字段时执行。
 
@@ -95,13 +160,16 @@ else:
 
 | 字段 | 示例值 | 说明 |
 |------|--------|------|
-| `architecture_file` | `"lab/scripts/architecture_code_mlp.py"` | 架构代码路径 |
-| `architecture_type` | `"MLP"` | 架构类型 |
+| `architecture_type` | `"MLP"` | 架构类型（用于 SHAP explainer 选择） |
+| `architecture_inlined` | `true` | **架构代码已内嵌到 train.py 中**（不再引用外部文件） |
+| `total_parameters` | `12543` | 网络参数总量 |
 | `output_dim` | `1` 或 `n_classes` | 输出维度 |
 | `batch_size` | `64` | 批次大小 |
 | `optimizer` | `"adam"` | 优化器 |
 | `learning_rate` | `0.001` | 学习率 |
 | `requires_gpu` | `false` | 是否需要 GPU |
+
+> **注意**：旧版 config.json 中的 `"architecture_file": "lab/scripts/architecture_code_mlp.py"` 字段已废弃。架构代码在生成时已完整内嵌到 train.py，运行时不需要读取外部文件。`architecture_inlined: true` 表示内嵌已完成。
 
 ### Step 3: 确定训练路径（ML vs DL）
 
@@ -120,25 +188,38 @@ else:
 
 ### Step 4: 生成训练脚本（目录包结构）
 
-为当前层的每个实验生成完整训练脚本，输出到 `lab/scripts/exp_l{LAYER_ID}_{FE_ID}_{MODEL_ID}/` 目录。
+
+为当前层的每个实验生成完整训练脚本，输出到 `lab/scripts/exp_l{LAYER_ID}_{变量值缩写}/` 目录。
+
+**exp_id 命名规范**：`exp_l{N}_{变量值缩写}`（详见 `05-experiment-planning/workflows/01-layered-strategy-design.md` Step 4），每层根据当前层的变量组合生成唯一 ID。
 
 **目录结构**（以 Layer 1 为例）：
 ```
 lab/scripts/
-├── exp_l1_e1_linear/
-│   └── train.py          # 内嵌 FE pipeline e1 + Linear 训练
-├── exp_l1_e1_mlp/
+├── exp_l1_xgb_e1/
+│   └── train.py          # 内嵌 FE pipeline e1 + XGBoost 训练
+├── exp_l1_mlp_e1/
 │   └── train.py          # 内嵌 FE pipeline e1 + MLP 训练
-└── exp_l1_e1_xgboost/
-    └── train.py          # 内嵌 FE pipeline e1 + XGBoost 训练
+└── exp_l1_linear_e1/
+    └── train.py          # 内嵌 FE pipeline e1 + Linear 训练
 ```
 
-**Layer 2 目录结构**（使用 Layer 1 最优模型 + 不同预处理）：
+**Layer 2 目录结构**（使用 Layer 1 最优模型 + 不同 FE 策略）：
 ```
 lab/scripts/
-├── exp_l2_e1_r2_xgboost/  ← Layer 2, FE=e1, resampling=P-R2, model=xgboost
+├── exp_l2_e1/           ← Layer 2, FE=e1
 │   └── train.py
-├── exp_l2_e1_r3_xgboost/  ← Layer 2, FE=e1, resampling=P-R3, model=xgboost
+├── exp_l2_e4/           ← Layer 2, FE=e4
+│   └── train.py
+...
+```
+
+**Layer 3 目录结构**（架构 + 窗口组合）：
+```
+lab/scripts/
+├── exp_l3_2l64_w60_5/   ← arch=2层/64, window=60→5
+│   └── train.py
+├── exp_l3_3l64_w60_5/   ← arch=3层/64, window=60→5
 │   └── train.py
 ...
 ```
@@ -147,7 +228,7 @@ lab/scripts/
 
 ```python
 """
-训练脚本: exp_{FE_ID}_{MODEL_ID}
+训练脚本: exp_l{LAYER}_{FE_ID}_{MODEL_ID}
 ==========================================
 FE 策略: {FE_DESCRIPTION}
 模型: {MODEL_NAME}
@@ -196,7 +277,6 @@ def fix_random_seed(seed=42):
         torch.manual_seed(seed)
         torch.cuda.manual_seed_all(seed)
         torch.backends.cudnn.deterministic = True
-        torch.use_deterministic_algorithms(True)
     except ImportError:
         pass
     try:
@@ -312,6 +392,8 @@ def run(config_path=None, output_dir=None):
         "experiment_id": exp_name,
         "model_name": config["model_name"],
         "fe_strategy": config["fe_strategy"],
+        "layer_id": config.get("layer_id"),
+        "layer_variables": config.get("layer_variables", {}),
         "seed": seed,
         "data_sha256": config["data_sha256"],
         "train_time_sec": train_time,
@@ -332,14 +414,77 @@ def run(config_path=None, output_dir=None):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="训练脚本: exp_{FE_ID}_{MODEL_ID}")
+    parser = argparse.ArgumentParser(description="训练脚本: exp_l{LAYER}_{FE_ID}_{MODEL_ID}")
     parser.add_argument("--config", type=str, default=None, help="配置文件路径")
     parser.add_argument("--output-dir", type=str, default=None, help="输出目录")
     args = parser.parse_args()
     run(args.config, args.output_dir)
 ```
 
-### Step 5: 生成训练代码清单
+### Step 5: 自包含验证（强制，每个实验目录逐一检查）
+
+> 代码生成完成后，必须对当前层每个实验目录执行以下自包含检查。任何一项不通过 = 该实验代码不合格，必须修复后重新验证。
+
+**5a. 外部引用扫描**：对每个 `train.py` 执行以下检查：
+
+```python
+# 伪代码：自包含检查逻辑
+import ast, re
+
+def check_self_containment(train_py_path):
+    errors = []
+    source = open(train_py_path).read()
+    tree = ast.parse(source)
+    
+    # 检查 1: 禁止 import 本地 .py 文件（只允许标准库和第三方库）
+    LOCAL_MODULES = {"fe_e1", "fe_e2", "fe_e3", "fe_e4", "fe_e5",
+                     "architecture_code_mlp", "architecture_code_lstm",
+                     "architecture_code_tcn", "architecture_code_transformer",
+                     "architecture_code_gcn", "architecture_code_gat",
+                     "baseline_eval", "experiment_runner"}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            module = getattr(node, 'module', None) or ''
+            for alias in (node.names if hasattr(node, 'names') else []):
+                if alias.name in LOCAL_MODULES:
+                    errors.append(f"禁止 import 本地模块: {alias.name}")
+    
+    # 检查 2: 禁止未替换的占位符
+    PLACEHOLDERS = re.findall(r'\{[A-Z_]+\}', source)
+    KNOWN_PLACEHOLDERS = {'EXPERIMENT_REF', 'FE_REF', 'MODEL_REF', ...}  # 文档模板中的已知占位符
+    for p in set(PLACEHOLDERS):
+        if p not in KNOWN_PLACEHOLDERS:  # 排除文档注释中的占位符
+            # 检查是否在实际代码行中（非注释行）
+            for line_no, line in enumerate(source.split('\n'), 1):
+                if p in line and not line.strip().startswith('#'):
+                    errors.append(f"未替换占位符 {p} 在第 {line_no} 行")
+    
+    # 检查 3: 禁止硬编码的外部路径
+    EXTERNAL_PATHS = ["lab/scripts/fe_e", "lab/scripts/architecture_code",
+                      "lab/scripts/baseline_eval", "products/"]
+    for line_no, line in enumerate(source.split('\n'), 1):
+        if not line.strip().startswith('#'):  # 跳过注释
+            for ext_path in EXTERNAL_PATHS:
+                if ext_path in line and '"""' not in line:  # 排除文档字符串
+                    errors.append(f"外部路径引用 '{ext_path}' 在第 {line_no} 行")
+    
+    return errors
+```
+
+**5b. 验证结果记录**：
+
+| 实验目录 | 外部 import | 占位符残留 | 外部路径引用 | 结论 |
+|---------|-----------|-----------|------------|------|
+| exp_l1_xgb_e1/ | ✅ 无 | ✅ 无 | ✅ 无 | PASS |
+| exp_l1_mlp_e1/ | ✅ 无 | ✅ 无 | ✅ 无 | PASS |
+| ... | ... | ... | ... | ... |
+
+**5c. 修复要求**：
+- 外部 import → 将引用的代码物理复制到 train.py 中，删除 import 语句
+- 占位符残留 → 用实际代码替换占位符
+- 外部路径引用 → 删除或改为 config.json 中的相对路径（只引用同目录文件）
+
+### Step 6: 生成训练代码清单
 
 输出 `products/reports/training_code_manifest.md`，列出所有生成的代码包。
 
@@ -350,17 +495,11 @@ if __name__ == "__main__":
 | 训练脚本（当前层每个实验一个） | `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/train.py` | lab |
 | 训练代码清单 | `products/reports/training_code_manifest.md` | products |
 
-## 闸门（确认后进入下一 Workflow）
-
-进入 Workflow 02 前，必须确认：
-
-- [ ] 当前层所有实验组合的训练脚本已生成（N_FE × N_MODELS 个）
-- [ ] 每个脚本输出到目录包结构：`lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/train.py`
-- [ ] 每个 train.py 内嵌了该组对应的 FE pipeline（从 fe_eX.py 提取）
-- [ ] FE pipeline 从原始数据（input/raw/）开始执行，不假设特征数据已预处理
-- [ ] 每个脚本包含完整的训练流程（加载原始数据 → FE pipeline → 初始化模型 → 训练 → 评估 → 保存）
-- [ ] ML 和 DL 路径已正确区分
-- [ ] 随机种子固定代码已包含在每个脚本中
-- [ ] **DL 架构代码已内嵌（条件）**：当前层实验中涉及 DL 模型的，已从 `architecture_code_{model_id}.py` 读取网络类定义并内嵌到 train.py 中；train.py 包含完整的 `nn.Module` 类、`build_*_model()` 工厂函数和 `count_parameters()` 函数；DL 训练路径正确使用了 DataLoader + epoch loop + early stopping + save best checkpoint
-- [ ] 训练代码清单已输出到 products/
-- [ ] 确认记录已填写
+## 闸门确认 (Gate Check)
+- [ ] 当前层每个实验的 `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/train.py` 已生成
+- [ ] FE pipeline 已自包含内嵌：从 `lab/scripts/fe_e{N}.py` 提取的第三方 import、辅助函数/类、Pipeline 构建逻辑、fit/transform 逻辑已物理复制到 train.py 中
+- [ ] DL 架构代码（若有）已自包含内嵌：nn.Module 类定义和 build_*_model() 工厂函数已从 `architecture_code_{model_id}.py` 提取并复制到 train.py
+- [ ] 自包含验证 5a 通过：无 `import fe_e{N}` / `import architecture_code_*` 等本地模块引用、无硬编码外部路径（`lab/scripts/`、`products/`）、无运行时 exec/open 动态加载
+- [ ] 训练路径已按模型类别正确选择（ML→fit-based / DL→epoch-loop with DataLoader + early stopping）
+- [ ] `products/reports/training_code_manifest.md` 已生成，列出所有代码包
+- [ ] 可进入下一 Workflow

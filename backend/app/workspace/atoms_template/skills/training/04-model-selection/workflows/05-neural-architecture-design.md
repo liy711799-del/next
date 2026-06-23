@@ -498,18 +498,11 @@ class GCNModel(nn.Module):
 | 架构规格描述（JSON） | `lab/reports/architecture_spec.json` | lab |
 | DL 架构详情章节 | 追加写入 `products/reports/model_selection_report.md` | products |
 
-## 闸门（确认后进入 Skill 完成确认）
-
-进入 Skill 04 完成确认前，必须确认：
-
-- [ ] 已识别所有候选 DL 模型（MLP/LSTM/TCN/Transformer/GCN/GAT 等）
-- [ ] 每个 DL 模型生成了独立的架构代码文件（`architecture_code_{model_id}.py`）
-- [ ] 每个架构代码文件包含：完整的 `nn.Module` 类定义、`forward()` 方法、清晰的 docstring
-- [ ] 架构规模与数据规模匹配（N < 5K → ≤ 3 层；5K-50K → ≤ 5 层；> 50K → 可适当加深）
-- [ ] 每个架构包含正则化层（Dropout/BatchNorm/LayerNorm）
-- [ ] 输出层与任务类型匹配（分类 → Softmax/Sigmoid，回归 → Linear）
-- [ ] `lab/reports/architecture_spec.json` 已生成，包含全部元数据
-- [ ] 参数总量已估算并记录
-- [ ] 训练配置建议已生成（学习率/Batch Size/Epochs/优化器）
-- [ ] 模型选型报告的 DL 架构章节已追加写入
-- [ ] 确认记录已填写
+## 闸门确认 (Gate Check)
+- [ ] 条件判断已执行（若候选不含 DL 模型，本 Workflow 标记为跳过并说明原因）
+- [ ] 每个 DL 候选模型的架构代码文件已生成（`lab/scripts/architecture_code_{model_id}.py`），包含完整的 `nn.Module` 类定义和 docstring（任务类型、输入/输出维度、参数总量、设计依据）
+- [ ] 架构规模遵循数据规模映射表（N < 1K→2层/64dim/5K params max，1K-5K→3层/128dim/50K max，5K-50K→5层/256dim/500K max 等）
+- [ ] 输出层设计匹配任务类型（二分类→Sigmoid+BCE，多分类→Softmax+CE，回归→无激活+MSE/SmoothL1）
+- [ ] `lab/reports/architecture_spec.json` 已生成，每个模型包含 input_spec、architecture_spec、output_spec、complexity、design_rationale 全部字段
+- [ ] `products/reports/model_selection_report.md` 中的 WF05 占位标记已被替换为实际 DL 架构详情章节（含架构概览表、设计依据、参数总量对比、训练配置建议）
+- [ ] 可进入下一 Workflow

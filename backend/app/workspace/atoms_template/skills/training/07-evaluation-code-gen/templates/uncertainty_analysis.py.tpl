@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-不确定性量化分析脚本: exp_{FE_ID}_{MODEL_ID}
+不确定性量化分析脚本: exp_l{LAYER}_{FE_ID}_{MODEL_ID}
 ==========================================
 任务类型: {TASK_TYPE}
 方法: Bootstrap CI + 预测区间(回归) / 概率校准(分类)
@@ -9,10 +9,10 @@
   - experiment_plan.json: {EXPERIMENT_REF}
 
 用法:
-  python uncertainty_analysis.py --model-path lab/experiments/exp_{FE_ID}_{MODEL_ID}/best_model.pkl \\
-                                 --pipeline-path lab/experiments/exp_{FE_ID}_{MODEL_ID}/feature_pipeline.pkl \\
-                                 --config lab/scripts/exp_{FE_ID}_{MODEL_ID}/config.json \\
-                                 --output-dir lab/experiments/exp_{FE_ID}_{MODEL_ID}/eval/
+  python uncertainty_analysis.py --model-path lab/experiments/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/best_model.pkl \\
+                                 --pipeline-path lab/experiments/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/feature_pipeline.pkl \\
+                                 --config lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/config.json \\
+                                 --output-dir lab/experiments/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/eval/
 """
 
 import os
@@ -21,9 +21,6 @@ import json
 import logging
 import numpy as np
 import pandas as pd
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from typing import Dict, Any, Optional
 
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "config.json")
@@ -149,119 +146,6 @@ def compute_prediction_entropy(y_proba: np.ndarray) -> np.ndarray:
 
 
 # ============================================================================
-# 可视化
-# ============================================================================
-
-def plot_pred_vs_actual(y_true, y_pred, save_path: str, r2: float = None, ci_bounds=None):
-    """预测 vs 实际散点图。"""
-    plt.figure(figsize=(8, 6))
-    plt.scatter(y_true, y_pred, alpha=0.5, s=10)
-    lims = [min(y_true.min(), y_pred.min()), max(y_true.max(), y_pred.max())]
-    plt.plot(lims, lims, 'r--', lw=2, label='y=x')
-    if r2 is not None:
-        plt.text(0.05, 0.95, f'R² = {r2:.4f}', transform=plt.gca().transAxes,
-                fontsize=12, va='top', bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
-    plt.xlabel('Actual'); plt.ylabel('Predicted'); plt.title('Predicted vs Actual')
-    plt.legend(); plt.grid(True, alpha=0.3)
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_residual_vs_pred(y_pred, residuals, save_path: str):
-    """残差 vs 预测值图。"""
-    plt.figure(figsize=(8, 6))
-    plt.scatter(y_pred, residuals, alpha=0.5, s=10)
-    plt.axhline(y=0, color='r', linestyle='--', lw=2)
-    plt.xlabel('Predicted'); plt.ylabel('Residual'); plt.title('Residual vs Predicted')
-    plt.grid(True, alpha=0.3)
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_residual_hist(residuals, save_path: str):
-    """残差直方图 + KDE。"""
-    from scipy import stats
-    plt.figure(figsize=(8, 6))
-    plt.hist(residuals, bins=30, density=True, alpha=0.6, color='g')
-    kde = stats.gaussian_kde(residuals)
-    x = np.linspace(residuals.min(), residuals.max(), 100)
-    plt.plot(x, kde(x), 'b-', lw=2, label='KDE')
-    plt.xlabel('Residual'); plt.ylabel('Density'); plt.title('Residual Distribution')
-    plt.legend(); plt.grid(True, alpha=0.3)
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_residual_qq(residuals, save_path: str):
-    """残差 QQ 图。"""
-    import scipy.stats as stats
-    plt.figure(figsize=(6, 6))
-    stats.probplot(residuals, dist="norm", plot=plt)
-    plt.title('Residual Q-Q Plot')
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_confusion_matrix(cm, save_path: str, class_names=None):
-    """混淆矩阵热力图。"""
-    import seaborn as sns
-    cm_norm = cm.astype('float') / cm.sum(axis=1)[:, np.newaxis]
-    plt.figure(figsize=(8, 6))
-    sns.heatmap(cm_norm, annot=cm, fmt='d', cmap='Blues',
-                xticklabels=class_names, yticklabels=class_names)
-    plt.xlabel('Predicted'); plt.ylabel('Actual'); plt.title('Confusion Matrix')
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_roc_curve(y_true, y_proba, save_path: str):
-    """ROC 曲线。"""
-    from sklearn.metrics import roc_curve, auc
-    fpr, tpr, _ = roc_curve(y_true, y_proba[:, 1] if y_proba.ndim == 2 else y_proba)
-    roc_auc = auc(fpr, tpr)
-    plt.figure(figsize=(8, 6))
-    plt.plot(fpr, tpr, 'b-', lw=2, label=f'AUC = {roc_auc:.4f}')
-    plt.plot([0, 1], [0, 1], 'r--', alpha=0.5)
-    plt.xlabel('False Positive Rate'); plt.ylabel('True Positive Rate')
-    plt.title('ROC Curve'); plt.legend(); plt.grid(True, alpha=0.3)
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_calibration_curve(y_true, y_proba, save_path: str, n_bins: int = 10):
-    """校准曲线（可靠性图）。"""
-    from sklearn.calibration import calibration_curve
-    prob_true, prob_pred = calibration_curve(y_true, y_proba[:, 1] if y_proba.ndim == 2 else y_proba, n_bins=n_bins)
-    plt.figure(figsize=(8, 6))
-    plt.plot(prob_pred, prob_true, 's-', lw=2, label='Model')
-    plt.plot([0, 1], [0, 1], 'r--', alpha=0.5, label='Perfect')
-    plt.xlabel('Mean Predicted Probability'); plt.ylabel('Fraction of Positives')
-    plt.title('Calibration Curve'); plt.legend(); plt.grid(True, alpha=0.3)
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_bootstrap_ci(ci_results: Dict, save_path: str):
-    """Bootstrap CI 误差棒图。"""
-    metrics = list(ci_results.keys())
-    points = [ci_results[m]["point"] for m in metrics]
-    lowers = [ci_results[m]["ci_lower"] for m in metrics]
-    uppers = [ci_results[m]["ci_upper"] for m in metrics]
-    errors = [[p - l for p, l in zip(points, lowers)], [u - p for u, p in zip(uppers, points)]]
-    plt.figure(figsize=(10, 5))
-    plt.errorbar(metrics, points, yerr=errors, fmt='o', capsize=5, capthick=2)
-    plt.xlabel('Metric'); plt.ylabel('Value'); plt.title('Bootstrap 95% Confidence Intervals')
-    plt.xticks(rotation=30); plt.grid(True, alpha=0.3)
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-def plot_uncertainty_samples(y_true, y_pred, uncertainty_scores, save_path: str, top_n: int = 5):
-    """高不确定性样本高亮图。"""
-    threshold = np.percentile(uncertainty_scores, 100 - (top_n / len(uncertainty_scores) * 100))
-    high_uncertainty = uncertainty_scores >= threshold
-    plt.figure(figsize=(10, 6))
-    plt.scatter(y_pred[~high_uncertainty], y_true[~high_uncertainty], alpha=0.5, s=10, label='Normal')
-    plt.scatter(y_pred[high_uncertainty], y_true[high_uncertainty], c='red', s=50, marker='x', label=f'Top-{top_n} Uncertain')
-    plt.plot([y_true.min(), y_true.max()], [y_true.min(), y_true.max()], 'r--', alpha=0.3)
-    plt.xlabel('Predicted'); plt.ylabel('Actual'); plt.title('Uncertainty Analysis')
-    plt.legend(); plt.grid(True, alpha=0.3)
-    plt.tight_layout(); plt.savefig(save_path, dpi=150, bbox_inches='tight'); plt.close()
-
-
-# ============================================================================
 # 主入口
 # ============================================================================
 
@@ -275,8 +159,7 @@ def run(model_path: str = None, pipeline_path: str = None, config_path: str = No
         config = json.load(f)
 
     save_dir = output_dir or os.path.join(os.path.dirname(__file__), "eval")
-    fig_dir = os.path.join(save_dir, "figures")
-    os.makedirs(fig_dir, exist_ok=True)
+    os.makedirs(save_dir, exist_ok=True)
 
     logger = setup_logging(save_dir)
     exp_name = config["experiment_id"]
@@ -332,15 +215,6 @@ def run(model_path: str = None, pipeline_path: str = None, config_path: str = No
             for i in top5_indices
         ]
 
-        # 可视化
-        plot_roc_curve(y_test, y_proba, os.path.join(fig_dir, "roc_curve.png"))
-        plot_calibration_curve(y_test, y_proba, os.path.join(fig_dir, "calibration_curve.png"))
-        plot_confusion_matrix(
-            __import__('sklearn.metrics', fromlist=['confusion_matrix']).confusion_matrix(y_test, y_pred),
-            os.path.join(fig_dir, "confusion_matrix.png")
-        )
-        plot_uncertainty_samples(y_test, y_pred, entropy, os.path.join(fig_dir, "uncertainty_samples.png"))
-
     else:
         # 回归：Bootstrap CI + 预测区间
         ci = compute_bootstrap_ci(y_test, y_pred)
@@ -350,15 +224,6 @@ def run(model_path: str = None, pipeline_path: str = None, config_path: str = No
         pi = compute_prediction_interval_residual(y_val, y_val_pred, y_pred)
         coverage = np.mean((y_test >= pi["lower"]) & (y_test <= pi["upper"]))
         results["prediction_interval"] = {"coverage": float(coverage), "method": pi["method"]}
-
-        # 可视化
-        r2 = ci.get("r2", {}).get("point", None)
-        plot_pred_vs_actual(y_test, y_pred, os.path.join(fig_dir, "pred_vs_actual.png"), r2=r2)
-        plot_residual_vs_pred(y_pred, y_test - y_pred, os.path.join(fig_dir, "residual_vs_pred.png"))
-        plot_residual_hist(y_test - y_pred, os.path.join(fig_dir, "residual_hist.png"))
-        plot_residual_qq(y_test - y_pred, os.path.join(fig_dir, "residual_qq.png"))
-        plot_bootstrap_ci(ci, os.path.join(fig_dir, "bootstrap_ci.png"))
-        plot_uncertainty_samples(y_test, y_pred, np.abs(y_test - y_pred), os.path.join(fig_dir, "uncertainty_samples.png"))
 
     # 保存结果
     output_path = os.path.join(save_dir, "uncertainty_results.json")

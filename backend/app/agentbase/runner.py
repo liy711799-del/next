@@ -37,6 +37,8 @@ _async_locks_by_loop: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _RUNNER_MAX_STEPS = 24
 _RUNNER_TOOL_ONLY_CHECKPOINT_CALLS = 8
 _RUNNER_TOOL_ONLY_CHECKPOINT_ELAPSED_S = 20.0
+_TERMINAL_TOOL_PART_STATUSES = frozenset({"done", "error", "rejected", "cancelled"})
+_BLOCKING_TOOL_PART_STATUSES = frozenset({"approval_required", "waiting_human"})
 
 
 def _get_run_lock(project_id: str, run_id: str) -> threading.Lock:
@@ -113,6 +115,49 @@ def _partition_tool_batches(tool_calls: list[dict[str, Any]], tools: list[dict[s
             batches.append((safe, [tc]))
             batch_write_paths.append(set(wpaths) if wpaths else set())
     return batches
+
+
+def _find_incomplete_tool_batch(
+    parts: list[dict[str, Any]],
+) -> tuple[str | None, list[dict[str, Any]]]:
+    """Return the earliest executable remainder of a persisted tool batch.
+
+    A resumed turn must finish a mutable batch before the model can receive a
+    new request.  `parts` is the durable journal for that batch: completed
+    calls are skipped, queued/running calls are returned in call order, and an
+    approval that is still pending blocks resumption without reissuing it.
+    """
+    batches: dict[str, list[dict[str, Any]]] = {}
+    batch_order: list[str] = []
+    for part in parts:
+        if part.get("type") != "tool_call":
+            continue
+        batch_id = str(part.get("batch_id") or part.get("id") or "")
+        if not batch_id:
+            continue
+        if batch_id not in batches:
+            batches[batch_id] = []
+            batch_order.append(batch_id)
+        batches[batch_id].append(part)
+
+    for batch_id in batch_order:
+        group = sorted(
+            batches[batch_id],
+            key=lambda part: (int(part.get("call_index") or 0), int(part.get("part_seq") or 0)),
+        )
+        for index, part in enumerate(group):
+            try:
+                state = json.loads(part.get("state_json") or "{}")
+            except (TypeError, json.JSONDecodeError):
+                state = {}
+            status = str(state.get("status") or "")
+            if status in _TERMINAL_TOOL_PART_STATUSES:
+                continue
+            if status in _BLOCKING_TOOL_PART_STATUSES:
+                return batch_id, []
+            return batch_id, group[index:]
+
+    return None, []
 
 
 def _is_tool_only_step(content: str, tool_calls: list[dict[str, Any]]) -> bool:
@@ -234,6 +279,11 @@ async def _run_chat_turn(
 
             if continuing:
                 try:
+                    current_turn = db_store.get_turn(
+                        project_id=project_id,
+                        turn_id=assistant_turn_id,
+                    )
+                    current_turn_kind = str(current_turn.get("kind") or "assistant_response")
                     db_store.update_turn_status(
                         project_id=project_id,
                         turn_id=assistant_turn_id,
@@ -245,17 +295,26 @@ async def _run_chat_turn(
                         "role": "assistant",
                         "anchor_turn_id": user_turn_id,
                         "resumed": True,
+                        "turn_kind": current_turn_kind,
                     })
                 except Exception:
                     pass
             else:
                 # Create assistant turn (streaming).
+                try:
+                    anchor_turn = db_store.get_turn(project_id=project_id, turn_id=user_turn_id)
+                    anchor_is_internal = str(anchor_turn.get("kind") or "") == "orchestration_input"
+                except Exception:
+                    anchor_is_internal = False
+                assistant_turn_kind = (
+                    "orchestration_response" if anchor_is_internal else "assistant_response"
+                )
                 db_store.create_turn(
                     project_id=project_id,
                     run_id=run_id,
                     thread_id=thread_id,
                     role="assistant",
-                    kind="assistant_response",
+                    kind=assistant_turn_kind,
                     turn_id=assistant_turn_id,
                     anchor_turn_id=user_turn_id,
                     status="streaming",
@@ -264,6 +323,7 @@ async def _run_chat_turn(
                     "turn_id": assistant_turn_id,
                     "role": "assistant",
                     "anchor_turn_id": user_turn_id,
+                    "turn_kind": assistant_turn_kind,
                 })
 
             # Handle retry supersede: mark old turn superseded.
@@ -467,6 +527,218 @@ async def _run_chat_turn(
                     run_id=run_id,
                     closer=stream_obj.close,
                 )
+
+            async def _resume_incomplete_tool_batch() -> bool:
+                """Finish persisted tool calls before making another LLM request.
+
+                An approval executes only the call that was approved.  The rest
+                of the model response's tool batch remains in `parts`; replaying
+                the model at this point loses that partial batch from context and
+                causes it to issue the first write again.  Resume the remaining
+                persisted calls instead.
+                """
+                if not continuing:
+                    return False
+                try:
+                    persisted_parts = db_store.list_parts(
+                        project_id=project_id,
+                        turn_id=assistant_turn_id,
+                    )
+                except Exception:
+                    logger.exception(
+                        "[run:%s] failed to load persisted tool batch for resume",
+                        run_id[:12],
+                    )
+                    return False
+
+                batch_id, remaining_parts = _find_incomplete_tool_batch(persisted_parts)
+                if batch_id is None:
+                    return False
+                if not remaining_parts:
+                    # This continuation arrived while an existing tool approval
+                    # is still unresolved.  Keep the run blocked; never invoke
+                    # the LLM with an incomplete assistant-tool sequence.
+                    try:
+                        db_store.update_turn_status(
+                            project_id=project_id,
+                            turn_id=assistant_turn_id,
+                            status="awaiting_approval",
+                            finish_reason="approval_required",
+                        )
+                        db_store.set_run_status(
+                            project_id=project_id,
+                            run_id=run_id,
+                            status="awaiting_approval",
+                        )
+                        _publish(project_id, run_id, "run_status_changed", {"status": "awaiting_approval"})
+                    except Exception:
+                        pass
+                    return True
+
+                logger.info(
+                    "[run:%s] resuming tool batch=%s remaining=%d",
+                    run_id[:12],
+                    batch_id,
+                    len(remaining_parts),
+                )
+
+                for part in remaining_parts:
+                    _check_cancel()
+                    try:
+                        state = json.loads(part.get("state_json") or "{}")
+                    except (TypeError, json.JSONDecodeError):
+                        state = {}
+                    tc_id = str(part.get("tool_call_id") or "")
+                    name = str(state.get("tool_name") or "")
+                    args = state.get("arguments") or {}
+                    step_id = str(part.get("step_id") or state.get("step_id") or "")
+                    part_batch_id = str(part.get("batch_id") or state.get("batch_id") or batch_id)
+                    part_id = str(part.get("id") or "")
+
+                    if not tc_id or not name or not part_id:
+                        logger.error(
+                            "[run:%s] malformed persisted tool part part_id=%s",
+                            run_id[:12],
+                            part_id or "?",
+                        )
+                        continue
+
+                    running_state = {
+                        **state,
+                        "status": "running",
+                        "tool_name": name,
+                        "arguments": args,
+                        "step_id": step_id,
+                        "batch_id": part_batch_id,
+                    }
+                    db_store.update_part_state(
+                        project_id=project_id,
+                        part_id=part_id,
+                        state_json=json.dumps(running_state, ensure_ascii=False),
+                    )
+                    _publish(project_id, run_id, "part_state_changed", {
+                        "turn_id": assistant_turn_id,
+                        "part_id": part_id,
+                        "type": "tool_call",
+                        "tool_call_id": tc_id,
+                        "state": running_state,
+                    })
+
+                    try:
+                        result = await tool_runtime.execute_async(
+                            project_id=project_id,
+                            run_id=run_id,
+                            call=ToolCall(tool_call_id=tc_id, name=name, arguments=args),
+                            assistant_message_id=assistant_turn_id,
+                            check_cancel=_check_cancel,
+                        )
+                    except ApprovalSuspended as suspended:
+                        approval_state = {
+                            "status": "approval_required",
+                            "tool_name": name,
+                            "arguments": args,
+                            "approval_id": suspended.approval_id,
+                            "preview": suspended.preview,
+                            "step_id": step_id,
+                            "batch_id": part_batch_id,
+                        }
+                        db_store.update_part_state(
+                            project_id=project_id,
+                            part_id=part_id,
+                            state_json=json.dumps(approval_state, ensure_ascii=False),
+                        )
+                        _publish(project_id, run_id, "part_state_changed", {
+                            "turn_id": assistant_turn_id,
+                            "part_id": part_id,
+                            "type": "tool_call",
+                            "tool_call_id": tc_id,
+                            "state": approval_state,
+                        })
+                        con = None
+                        try:
+                            con = db_store._connect(project_id)
+                            con.execute(
+                                "UPDATE tool_approvals SET turn_id=?, part_id=? WHERE id=?",
+                                (assistant_turn_id, part_id, suspended.approval_id),
+                            )
+                            con.commit()
+                        except Exception:
+                            pass
+                        finally:
+                            if con is not None:
+                                con.close()
+                        db_store.update_turn_status(
+                            project_id=project_id,
+                            turn_id=assistant_turn_id,
+                            status="awaiting_approval",
+                            finish_reason="approval_required",
+                        )
+                        _publish(project_id, run_id, "turn_finished", {
+                            "turn_id": assistant_turn_id,
+                            "status": "awaiting_approval",
+                            "finish_reason": "approval_required",
+                        })
+                        try:
+                            db_store.set_run_status(
+                                project_id=project_id,
+                                run_id=run_id,
+                                status="awaiting_approval",
+                            )
+                            _publish(project_id, run_id, "run_status_changed", {"status": "awaiting_approval"})
+                        except Exception:
+                            pass
+                        return True
+                    except Exception as exc:
+                        result = {
+                            "ok": False,
+                            "error_type": type(exc).__name__,
+                            "error_message": str(exc),
+                        }
+
+                    result_state = {
+                        "status": "error" if isinstance(result, dict) and result.get("ok") is False else "done",
+                        "tool_name": name,
+                        "arguments": args,
+                        "result": result,
+                        "step_id": step_id,
+                        "batch_id": part_batch_id,
+                    }
+                    if isinstance(result, dict) and result.get("ok") is False:
+                        result_state.update({
+                            "error_type": result.get("error_type"),
+                            "error_message": result.get("error_message"),
+                        })
+                    db_store.update_part_state(
+                        project_id=project_id,
+                        part_id=part_id,
+                        state_json=json.dumps(result_state, ensure_ascii=False),
+                    )
+                    _publish(project_id, run_id, "part_state_changed", {
+                        "turn_id": assistant_turn_id,
+                        "part_id": part_id,
+                        "type": "tool_call",
+                        "tool_call_id": tc_id,
+                        "state": result_state,
+                    })
+
+                return False
+
+            if continuing:
+                # An older runner could have produced several partially
+                # completed batches on the same assistant turn.  Drain every
+                # executable remainder before exposing the turn to the model.
+                for _resume_attempt in range(100):
+                    if await _resume_incomplete_tool_batch():
+                        return
+                    persisted_parts = db_store.list_parts(
+                        project_id=project_id,
+                        turn_id=assistant_turn_id,
+                    )
+                    next_batch_id, _ = _find_incomplete_tool_batch(persisted_parts)
+                    if next_batch_id is None:
+                        break
+                else:
+                    raise RuntimeError("too_many_incomplete_tool_batches")
 
             def _assembled_tokens(msgs: list[dict[str, Any]]) -> int:
                 return sum(estimate_tokens_message(m) for m in msgs)
@@ -965,7 +1237,7 @@ async def _run_chat_turn(
                         call_index_map[tc_id] = idx
 
                         state = {
-                            "status": "running",
+                            "status": "queued",
                             "tool_name": name,
                             "arguments": args,
                             "step_id": step_id,
@@ -993,6 +1265,30 @@ async def _run_chat_turn(
                             "batch_id": batch_id,
                             "tool_call_id": tc_id,
                             "call_index": idx,
+                            "state": state,
+                        })
+
+                    def _mark_tool_call_running(tc_id: str, name: str, args: Any) -> None:
+                        pid = tool_call_part_ids.get(tc_id)
+                        if not pid:
+                            return
+                        state = {
+                            "status": "running",
+                            "tool_name": name,
+                            "arguments": args,
+                            "step_id": step_id,
+                            "batch_id": batch_id,
+                        }
+                        db_store.update_part_state(
+                            project_id=project_id,
+                            part_id=pid,
+                            state_json=json.dumps(state, ensure_ascii=False),
+                        )
+                        _publish(project_id, run_id, "part_state_changed", {
+                            "turn_id": assistant_turn_id,
+                            "part_id": pid,
+                            "type": "tool_call",
+                            "tool_call_id": tc_id,
                             "state": state,
                         })
 
@@ -1106,6 +1402,7 @@ async def _run_chat_turn(
                                 idx = call_index_map.get(tc_id, 0)
                                 try:
                                     async with _sem:
+                                        _mark_tool_call_running(tc_id, name, args)
                                         result = await tool_runtime.execute_async(
                                             project_id=project_id,
                                             run_id=run_id,
@@ -1201,6 +1498,7 @@ async def _run_chat_turn(
                                     list(args.keys()) if isinstance(args, dict) else [],
                                 )
                                 try:
+                                    _mark_tool_call_running(tc_id, name, args)
                                     result = await tool_runtime.execute_async(
                                         project_id=project_id,
                                         run_id=run_id,

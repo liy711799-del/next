@@ -53,9 +53,9 @@
       },
       {
         "layer_id": 2,
-        "name": "预处理配置确定",
+        "name": "特征工程策略确定",
         "description": "...",
-        "layer_type": "preprocessing",
+        "layer_type": "fe_optimization",
         "fixed_configs": {
           "model": "layer_1_best_model",
           "target_form": "T-A2",
@@ -66,10 +66,10 @@
         "sub_layers": [
           {
             "sub_layer_id": "2a",
-            "name": "降采样方式对比",
-            "variable": "resampling",
+            "name": "FE 策略对比",
+            "variable": "fe_strategy",
             "values": [...],
-            "fixed": "...",
+            "fixed": "Layer 1 最优模型",
             "decision_rule": "差异 < 0.02 保留当前"
           },
           ...
@@ -203,14 +203,67 @@
 ## 1. 分层实验策略
 ### Layer 1: 信号可学性验证
 - 固定配置、变量、实验组、通过条件、回退路径
-### Layer 2: 预处理配置确定
-- 固定配置、子层 2a/2b/2c、实验组、通过条件、回退路径
-### Layer 3: 特征工程确定
+### Layer 2: 特征工程策略确定
+- 固定配置、子层 2a/2b/2c（可选）、实验组、通过条件、回退路径
+### Layer 3: 模型架构确定
 ...
-### Layer 4: 模型架构选型
+### Layer 4: 训练策略确定
 ...
 ### Layer 5: 超参精调
 ...
+
+## 1.1 搜索空间收缩路径（新增）
+### 收缩漏斗
+
+```
+L1: 信号可学性验证
+    {L1_models}模型 × {N_fe}FE × 默认超参 = {n_l1} 组实验    100%（起点）
+    ↓ 选出最优 model
+L2: 特征工程策略确定
+    1模型 × {N_fe}FE × 默认超参 = {n_l2} 组实验     {pct_l2}%（缩小 {100-pct_l2}%）
+    ↓ 选出最优 FE
+L3: 模型架构确定
+    1模型 × 1FE × {N_arch}架构 × {N_window}窗口 = {n_l3} 组  {pct_l3}%
+    ↓ 选出最优架构
+L4: 训练策略确定
+    固定全部 × {N_loss}损失 × {N_opt}优化器 = {n_l4} 组   {pct_l4}%
+    ↓ 选出最优训练策略
+L5: 超参精调
+    固定全部 × {n_trials}组Random Search          {n_l5} 组   {pct_l5}%
+    ↓
+    ★ 最终唯一配置（1 组）
+```
+
+### 各层搜索空间量化
+
+| 层级 | 层名 | 搜什么变量 | 固定什么 | 预计实验数 | 占总量 | 说明 |
+|------|------|-----------|---------|-----------|--------|------|
+| L1 | 信号可学性验证 | model, fe_strategy | — | {n_l1} | 100%（起点） | 从模型池筛选代表，验证信号存在性 |
+| L2 | 特征工程策略确定 | fe_strategy | model | {n_l2} | {pct_l2}% | 每个FE是预处理+编码+特征的整体打包 |
+| L3 | 模型架构确定 | architecture, window | model, fe | {n_l3} | {pct_l3}% | 仅DL模型搜索，非DL模型跳过 |
+| L4 | 训练策略确定 | loss, optimizer, lr_scheduler | model, fe, arch, window | {n_l4} | {pct_l4}% | 非DL仅搜loss |
+| L5 | 超参精调 | 细粒度超参（{n_trials}组） | 全部上游 | {n_l5} | {pct_l5}% | 最终筛选 |
+
+> **注**：L3/L4 实验数可能比 L2 多，是因为单变量组合展开（如 4架构×3窗口=12），但搜索空间维度从"模型×FE"（2维自由）降到"架构×窗口"（模型和FE已固定），实际搜索空间大幅缩小。
+
+### 搜索空间总量对比
+- 如果不分层、全量组合搜索：**{N_models} × {N_fe} × {N_arch} × {N_window} × {N_loss} × {N_opt} × {n_trials} = {total_combos} 组**
+- 采用分层递进策略后：**{n_l1} + {n_l2} + {n_l3} + {n_l4} + {n_l5} = {total_layered} 组**
+- **缩减率：{reduction_rate}%**（{total_layered} / {total_combos}）
+
+### 实际执行追踪（执行后由 Orchestrator 回填）
+
+> 以下表格在 Phase 8 每层执行后由 Orchestrator 自动更新，数据来源：`lab/experiments/narrowing_tracking.json`
+
+| 层级 | 计划实验数 | 实际执行 | 跳过 | 失败 | 最优实验 | 主指标值 | 偏差状态 | 置信度 |
+|------|-----------|---------|------|------|---------|---------|---------|--------|
+| L1 | {n_l1} | — | — | — | — | — | 待执行 | — |
+| L2 | {n_l2} | — | — | — | — | — | 待执行 | — |
+| L3 | {n_l3} | — | — | — | — | — | 待执行 | — |
+| L4 | {n_l4} | — | — | — | — | — | 待执行 | — |
+| L5 | {n_l5} | — | — | — | — | — | 待执行 | — |
+
+**整体置信度**：待执行（所有层完成后评估：high = 无偏差 / medium = 部分偏差但不影响决策 / low = 关键实验缺失）
 
 ## 2. 超参搜索空间
 ### XGBoost（Random Search, 20 组）
@@ -228,7 +281,7 @@
 - 搜索范围: hidden_size, num_layers, dropout_rate, learning_rate
 ...
 
-## 2.1 深度学习架构引用
+### 2.1 深度学习架构引用
 | 模型 | 架构文件 | 架构类型 | 参数量 | GPU 需求 | 训练配置 |
 |------|---------|---------|--------|---------|---------|
 | MLP | `architecture_code_mlp.py` | DNN (3 层) | ~15K | 否 | lr=1e-3, bs=64, 100 epochs |
@@ -294,6 +347,8 @@
 | 数据契约 | 输入/输出路径 + 特征列对齐已定义 | 无遗漏 |
 | DL 架构引用（条件） | `architecture_spec.json` 存在时，每个 DL 模型超参空间包含 `architecture_file`/`architecture_type`/`requires_gpu` | 字段完整 |
 | DL 训练配置（条件） | DL 模型超参空间包含 `batch_size`/`epochs`/`early_stopping_patience`/`optimizer`/`learning_rate` | 字段完整 |
+| **搜索空间收缩路径** | narrowing_path 数组长度 = total_layers，size_metrics 有具体数值 | 完整 |
+| **MD 收缩漏斗章节** | experiment_plan.md 包含 `## 1.1 搜索空间收缩路径` 章节，含漏斗图+量化表+总量对比 | 完整 |
 
 ## 产出物
 
@@ -302,26 +357,11 @@
 | 实验计划 JSON | `products/experiments/experiment_plan.json` | products |
 | 实验计划报告 | `products/experiments/experiment_plan.md` | products |
 
-## 闸门（Skill 完成确认）
-
-本 workflow 完成后，Skill 05 全部 workflows 执行完毕：
-
-- [ ] Workflow 01 (分层策略设计): 完成 ✓
-- [ ] Workflow 02 (超参搜索空间): 完成 ✓
-- [ ] Workflow 03 (评估指标与决策闸门): 完成 ✓
-- [ ] Workflow 04 (基础设施规划): 完成 ✓
-- [ ] Workflow 05 (实验计划组装): 完成 ✓
-- [ ] experiment_plan.json 已输出到 products/，JSON 格式正确
-- [ ] `products/experiments/experiment_plan.md` 已输出，人类可读
-- [ ] 分层策略完整：每层有层名/描述/固定配置/变量/实验组/通过门槛/回退路径
-- [ ] 子层串行正确：同层内子层按影响大小排序
-- [ ] 决策闸门完整：每层有通过条件 + 回退路径
-- [ ] 超参搜索空间覆盖所有涉及的模型
-- [ ] 评估指标按任务类型定义
-- [ ] 任务自适应配置逐项检查
-- [ ] 基础设施规划完整
-- [ ] 数据契约已定义
-- [ ] 最终验证全部通过
-- [ ] **DL 架构引用验证（条件）**：`architecture_spec.json` 存在时，每个 DL 模型超参空间包含 `architecture_file` 字段指向正确的架构代码文件；DL 实验组标注了 `requires_gpu`；DL 训练配置（batch_size/epochs/optimizer/learning_rate）已定义
-- [ ] **确认：未执行任何实验代码**
-- [ ] 已核对 `checklists/readiness_check.md` 全部项目
+## 闸门确认 (Gate Check)
+- [ ] `products/experiments/experiment_plan.json` 已生成且 `json.loads()` 解析无报错
+- [ ] `products/experiments/experiment_plan.md` 已生成，包含全部 8 个章节（基本信息、分层实验策略+收缩路径、超参搜索空间、评估指标、层间决策闸门、任务自适应配置、基础设施规划、数据契约）
+- [ ] JSON 13 项验证全部通过：实验 ID 唯一性、层间依赖无循环引用、每层 decision_gate 完整（含 pass_criteria+fallback_action）、所有模型有超参空间、指标定义完整（range/best/baseline）、5 种任务自适应配置已检查并标记 triggered、基础设施规划每层有资源估算+优先级+并行标注、数据契约输入/输出路径+特征列对齐已定义
+- [ ] search_strategy 收缩路径验证通过：narrowing_path 数组长度=total_layers，size_metrics 有具体数值
+- [ ] MD 收缩漏斗章节（`## 1.1 搜索空间收缩路径`）已写入，含漏斗图+量化表+全量组合 vs 分层策略的总量对比+缩减率
+- [ ] 若存在 DL 模型：每个 DL 超参空间含 `architecture_file`/`architecture_type`/`requires_gpu`，训练配置含 `batch_size`/`epochs`/`early_stopping_patience`/`optimizer`/`learning_rate`
+- [ ] 可进入下一 Workflow

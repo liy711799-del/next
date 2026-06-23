@@ -16,8 +16,7 @@ const normalizeRate = (value: string | undefined, fallback: number): number => {
   return n
 }
 
-// 本地 dev 默认关闭；预发/生产构建默认开启（可通过 VITE_*_ENABLED 显式覆盖）
-export const TRACE_ENABLED = normalizeBoolean(import.meta.env.VITE_TRACE_ENABLED, !import.meta.env.DEV)
+export const TRACE_ENABLED = normalizeBoolean(import.meta.env.VITE_TRACE_ENABLED, true)
 /** Trace 上报：`console` 仅控制台；相对路径或 HTTP URL 走 trace-platform `/api/trace/events/batch`。 */
 export const TRACE_ENDPOINT = String(
   import.meta.env.VITE_TRACE_ENDPOINT || '/api/trace/events/batch',

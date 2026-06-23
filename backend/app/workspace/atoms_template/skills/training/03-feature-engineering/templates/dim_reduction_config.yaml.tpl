@@ -21,7 +21,7 @@ svd:
 
 # UMAP 参数
 umap:
-  n_components: 10    # 可视化=2, 建模=10-50
+  n_components: 10    # 建模=10-50
   n_neighbors: 15     # 局部结构(小) vs 全局结构(大)
   min_dist: 0.1
   metric: euclidean

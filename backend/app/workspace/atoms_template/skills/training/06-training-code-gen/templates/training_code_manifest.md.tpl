@@ -39,10 +39,10 @@ ${config_files_rows}
 
 ```bash
 # 运行单个实验
-python lab/scripts/train/exp_e1_lr_train.py --config products/configs/exp_e1_lr_config.json
+python lab/scripts/exp_l1_e1_lr/train.py --config lab/scripts/exp_l1_e1_lr/config.json
 
 # 运行单个实验并指定输出目录
-python lab/scripts/train/exp_e2_xgb_train.py --config products/configs/exp_e2_xgb_config.json --output-dir lab/experiments/exp_e2_xgb
+python lab/scripts/exp_l1_e2_xgb/train.py --config lab/scripts/exp_l1_e2_xgb/config.json --output-dir lab/experiments/exp_l1_e2_xgb
 ```
 
 ### 4.2 批量执行
@@ -63,7 +63,7 @@ python lab/scripts/experiment_runner.py --resume --exp exp_e2_xgb
 
 ### 4.3 输出文件
 
-每个实验运行后输出到 `lab/experiments/exp_{FE}_{MODEL}/`：
+每个实验运行后输出到 `lab/experiments/exp_l{LAYER}_{FE}_{MODEL}/`：
 
 | 文件 | 说明 |
 |------|------|

@@ -7,7 +7,7 @@
 
 - `products/reports/training_report.md`（Workflow 01 训练报告）
 - `lab/experiments/exp_best/eval/test_metrics.json`（Phase 7 评估代码执行产出）
-- `lab/experiments/exp_best/eval/figures/`（Phase 7 评估代码执行产出的可视化图）
+- `lab/experiments/exp_best/eval/`（Phase 7 评估代码执行产出）
 - `lab/experiments/exp_best/eval/uncertainty_results.json`（Phase 7 不确定性分析产出）
 - `lab/experiments/exp_best/baseline_metrics.json`（基线评估产出）
 - `lab/experiments/exp_best/`（最优实验目录：含 metrics.json、模型权重、train.log）
@@ -83,15 +83,7 @@
 - 各预测步长（Step 1, 2, ..., H）的 RMSE/MAE/方向准确率（从 test_metrics.json 的 stepwise_rmse 读取）
 - 预测区间覆盖率（实际值落入区间的比例 vs 名义覆盖率，从 uncertainty_results.json 读取）
 
-#### 2.6 可视化
-
-嵌入以下图表（从 `lab/experiments/exp_best/eval/figures/` 引用）：
-- 预测 vs 实际散点图（`pred_vs_actual.png`）
-- 残差直方图 + QQ 图（`residual_hist.png`、`residual_qq.png`）
-- 混淆矩阵 / ROC/PR 曲线（分类任务：`confusion_matrix.png`、`roc_curve.png`）
-- 校准曲线（分类任务：`calibration_curve.png`）
-
-#### 2.7 残差分析（回归专属）
+#### 2.6 残差分析（回归专属）
 
 | 统计量 | 值 | 判定 |
 |:---|:---|:---|
@@ -140,18 +132,12 @@ Top-5 最大误差样本（从 test_metrics.json 或评估日志中读取）：
 | 产出物 | 路径 | 类型 |
 |:---|:---|:---|
 | 测试报告 | `products/reports/test_report.md` | products |
-| 测试预测结果 | `lab/experiments/exp_best/eval/test_predictions.csv` | lab |
-| 所有测试集可视化图 | `lab/experiments/exp_best/eval/figures/test_*.png` | lab |
+| 测试预测结果 | `lab/experiments/exp_best/eval/test_predictions.csv` | output |
 
-## 闸门（确认后进入下一 Workflow）
-
-在进入 `workflows/03-model-card.md` 前，必须确认本 workflow 产出无误并追加"确认记录"（日期/确认人/结论/疑点与后续动作）。最少确认：
-
-- **强制产出物是否齐全**：test_report.md 已生成且内容完整。
-- 三列对比完整：Train / Val / Test 三套指标对比，Gap 已计算并判定泛化能力。
-- 基线对比表已包含（相对提升百分比，从 test_metrics.json 读取）。
-- 测试集质量检查已通过（缺失值/特征范围/分布一致性，从 Phase 7 产出读取）。
-- 错误案例分析（Top-5 最大误差样本）已列出，含原因推测。
-- Bootstrap 置信区间已从 uncertainty_results.json 读取并填入报告。
-- 可部署性评估结论明确，各标准通过/不通过判定已记录。
-- 质量自检达到"Good"级别：描述包含具体数值、Gap 分析、泛化判定。
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/test_report.md` 已生成，含三列对比表（Train/Val/Test + Train-Test Gap + Val-Test Gap）
+- [ ] `lab/experiments/exp_best/eval/test_predictions.csv` 已生成
+- [ ] 测试集质量检查 5 项通过（样本量 >= 10% / 缺失值差异 < 5% / 特征范围覆盖率 / KS 检验 p > 0.05 / feature_pipeline.pkl 可加载）
+- [ ] 三列对比达到 Good 级别：同时展示 Train/Val/Test 三套指标 + Gap 分析 + 泛化能力判定（Gap < 0.05 良好 / 0.05-0.10 可接受 / > 0.10 需关注）
+- [ ] Bootstrap 95% CI（n=1000）已从 uncertainty_results.json 读取并填入，可部署性评估 5 项标准已逐项判定
+- [ ] 可进入下一 Workflow

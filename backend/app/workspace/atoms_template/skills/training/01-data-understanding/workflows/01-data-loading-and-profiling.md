@@ -23,8 +23,15 @@
 - **列数**：总特征数
 - **时间范围**（若有时序列）：起止时间、时区
 - **分隔符**（CSV）：`,`/`;`/`\t`/其他
+- **SHA256**（强制）：每个原始数据文件的 SHA256 哈希值，用于全程可复现性追踪
 
-**产出**：记录到 `lab/data_inventory.md`（过程文件）。
+**SHA256 计算方法**：
+```python
+import hashlib
+sha256 = hashlib.sha256(open("input/raw/train.csv", "rb").read()).hexdigest()
+```
+
+**产出**：记录到 `lab/data_inventory.md`（过程文件）。SHA256 值必须同步写入后续的 `data_profile_report.md`、`data_split_plan.md`、`config.json` 中。
 
 ### Step 2: 数据加载与初步检查
 
@@ -60,7 +67,7 @@
 - **时间间隔稳定性**：CV 值判断是否规律采样
 - **缺失时间段**：识别大间隔断点
 
-### Step 7: 文本数据分析（若数据模态为文本）
+### Step 6: 文本数据分析（若数据模态为文本）
 
 - **文本总数**
 - **文本长度分布**：字符数/词数（mean/std/min/max/P50/P95）
@@ -69,54 +76,26 @@
 - **语言分布**（若多语言）：各语言占比
 - **空文本比例**
 
-### Step 6: 可视化图表生成
-
-**强制生成以下图表**，保存到 `lab/diagrams/` 目录：
-
-| 图表名称 | 文件名 | 说明 |
-|---------|--------|------|
-| 数值列分布直方图 | `01_numerical_distribution.png` | 每个数值列的直方图叠加 KDE 曲线，标注 mean/std |
-| 分类列类别分布条形图 | `01_categorical_distribution.png` | Top-20 类别的频次条形图（每列一张） |
-| 缺失矩阵热力图 | `01_missing_matrix.png` | 按列展示 missing_rate，颜色深浅表示缺失率高低 |
-| 类别不平衡环形图 | `01_class_imbalance.png` | Y 列或高基数列的类别占比环形图 |
-| 相关性热力图（数值列） | `01_correlation_heatmap.png` | 数值列间的 Pearson 相关性矩阵热力图 |
-
-**生成规范**：
-- 图表尺寸：1200×800px（分布图）、1600×1000px（热力图）
-- 字体：含中文标题/轴标签时须先 `setup_cjk()`（`lab/scripts/matplotlib_cjk.py`），禁止硬编码 SimHei
-- 颜色：使用色盲友好的调色板
-- 每张图表必须有标题、坐标轴标签、图例（如有）
-- 文件命名统一为 `{workflow_id}_{chart_name}.png`
-
 ### Step 7: 生成画像报告
 
-将 Step 3-5 的分析结果和 Step 6 的图表路径汇总填入 `products/reports/data_profile_report.md`（使用模板 `templates/data_profile_report.md.tpl`）。
+将 Step 3-5 的分析结果汇总填入 `products/reports/data_profile_report.md`（使用模板 `templates/data_profile_report.md.tpl`）。
 
 **强制要求**：
 - 每个数值列必须有完整的统计行
 - 每个分类列必须有类别分布行
 - 分布形态必须有明确分类（不能留空）
 - 必须包含 Top-5 缺失列和 Top-5 高基数列
-- 报告中必须引用 Step 6 生成的图表路径（相对路径或嵌入引用）
 
 ## 产出物
 
 - `lab/data_inventory.md`：数据源盘点清单（过程文件）
 - `lab/scripts/data_profiling.py`：画像分析脚本（可独立运行）
 - `products/reports/data_profile_report.md`：完整统计画像报告
-- `lab/diagrams/01_numerical_distribution.png`：数值列分布直方图
-- `lab/diagrams/01_categorical_distribution.png`：分类列类别分布条形图
-- `lab/diagrams/01_missing_matrix.png`：缺失矩阵热力图
-- `lab/diagrams/01_class_imbalance.png`：类别不平衡环形图
-- `lab/diagrams/01_correlation_heatmap.png`：相关性热力图
 
-## 闸门（确认后进入下一 Workflow）
-
-在进入 `workflows/02-schema-and-task-definition.md` 前，必须确认：
-- **强制产出物是否齐全**：`data_inventory.md`、`data_profiling.py`、`data_profile_report.md` 已生成
-- **可视化图表是否齐全**：5 张图表均已生成并保存到 `lab/diagrams/` 目录
-- `data_profile_report.md` 已覆盖所有数值列和分类列，分布形态分类已填写
-- `data_profile_report.md` 已引用所有图表的路径
-- Top-5 缺失列和 Top-5 高基数列已标注
-- 文本数据（若适用）的专项分析已完成
-- 确认记录已追加到 `data_profile_report.md` 末尾（日期/确认人/结论）
+## 闸门确认 (Gate Check)
+- [ ] `lab/data_inventory.md` 已生成，含文件数量/格式/编码/行数/列数/SHA256
+- [ ] `lab/scripts/data_profiling.py` 已生成，可独立运行
+- [ ] `products/reports/data_profile_report.md` 已生成，覆盖所有数值列和分类列的统计画像
+- [ ] SHA256 已计算并写入 data_profile_report.md
+- [ ] 分布形态分类已完成（零膨胀/长尾/多峰/类别不平衡）
+- [ ] 可进入下一 Workflow

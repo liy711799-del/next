@@ -4,22 +4,21 @@
 
 ## 0. 前置依赖存在性
 - [ ] `lab/experiments/exp_best/` 目录（最优实验目录）已存在，含 metrics.json + 模型权重 + train.log + feature_pipeline.pkl。
-- [ ] `lab/experiments/exp_best/eval/` 目录（评估结果）已存在，含 test_metrics.json + 可视化图 + uncertainty_results.json。
+- [ ] `lab/experiments/exp_best/eval/` 目录（评估结果）已存在，含 test_metrics.json + uncertainty_results.json。
 - [ ] `lab/experiments/experiment_log.csv`（后端实验执行日志）已存在且内容完整。
 - [ ] `products/experiments/experiment_plan.json`（Phase 5 实验计划）已存在。
-- [ ] Phase 1-7 报告已存在：`products/reports/data_profile_report.md`、`products/reports/correlation_report.md`、`products/reports/baseline_report.md`、`products/reports/fe_report.md`、`products/reports/model_selection_report.md`。
-- [ ] `lab/scripts/exp_{FE}_{MODEL}/`（最优实验代码包）已存在，含 train.py + config.json + evaluate.py + shap_analysis.py + uncertainty_analysis.py。
+- [ ] Phase 1-7 报告已存在：data_profile_report.md、correlation_report.md、baseline_report.md、fe_report.md、model_selection_report.md。
+- [ ] `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/`（最优实验代码包）已存在，含 train.py + config.json + evaluate.py + shap_analysis.py + uncertainty_analysis.py。
 
 ## 1. 执行计划与交付分区 (Plan & Delivery)
 - [ ] 已在执行第一个 workflow 前输出"覆盖本次所有 workflows（01-04）的统一 plan"并获得用户确认。
-- [ ] plan 已逐 workflow 列出强制产出物清单：`products/reports/training_report.md`、`products/reports/test_report.md`、`products/models/model_v1/model_card.json`、`products/models/model_v1/`、`products/reports/deliverables_readiness_report.md`。
-- [ ] plan 已显式声明产物分区：过程文件输出至 `lab/experiments/`，最终交付输出至 `products/`。
+- [ ] plan 已逐 workflow 列出强制产出物清单：training_report.md、test_report.md、model_card.json、model_v1/ 目录、deliverables_readiness_report.md。
+- [ ] plan 已显式声明产物分区：过程文件输出至 `lab/`，最终交付输出至 `products/`。
 - [ ] plan 包含"产出物对照表"，已逐条对照 workflows 文件的 `## 产出物` 清单逐行复制。
 
 ## 2. 训练报告 (Training Report)
 - [ ] training_report.md 已生成到 `products/reports/`。
-- [ ] 报告覆盖所有必填章节：基本信息、数据概况（n_samples/n_features/SHA256/split 比例）、预处理摘要（缺失值/离群值/标准化策略）、模型配置（完整超参字典）、训练过程（Loss 曲线 + early stopping 事件）、验证集表现（基线对比 + 改善百分比）、实验路径回顾（Phase 1→7 完整链路，每阶段关键发现和决策）、关键发现（Top-3 数值驱动结论）、风险与限制（至少 2 条具体描述）、复现信息。
-- [ ] Loss 曲线图已嵌入报告或引用路径正确（`lab/experiments/exp_best/figures/training_loss.png`）。
+- [ ] 报告覆盖所有必填章节：基本信息、数据概况（n_samples/n_features/SHA256/split 比例）、预处理摘要（缺失值/离群值/标准化策略）、模型配置（完整超参字典）、训练过程（训练事件 + early stopping 事件）、验证集表现（基线对比 + 改善百分比）、实验路径回顾（Phase 1→7 完整链路，每阶段关键发现和决策）、关键发现（Top-3 数值驱动结论）、风险与限制（至少 2 条具体描述）、复现信息。
 - [ ] 数据 SHA256 与 experiment_plan.json 中的值一致。
 - [ ] 报告达到"Good"级别：每个章节有具体数值支持，训练过程包含 early stopping 细节和 train/val gap 分析。
 
@@ -31,7 +30,6 @@
 - [ ] 错误案例分析（Top-5 最大误差样本）已列出，含样本 ID/预测值/实际值/误差/原因推测。
 - [ ] Bootstrap 置信区间已从 uncertainty_results.json 读取并填入报告。
 - [ ] 可部署性评估结论明确，各标准通过/不通过判定已记录。
-- [ ] 测试可视化图已引用正确路径（`lab/experiments/exp_best/eval/figures/`）。
 
 ## 4. 模型卡片 (Model Card)
 - [ ] model_card.json 已生成到 `products/models/model_v1/`。
@@ -44,7 +42,7 @@
 - [ ] code_sha256 已计算最优实验代码包中 4 个 .py 文件（train.py + evaluate.py + shap_analysis.py + uncertainty_analysis.py）。
 - [ ] limitations 描述至少 2 条，覆盖数据覆盖范围/外推能力/特定场景表现/计算资源/数据依赖/不确定性中的类别。
 - [ ] limitations 描述具体且诚实，非"模型可能在某些情况下表现不佳"等模糊描述。
-- [ ] reproduction_command 格式正确：`python lab/scripts/exp_{FE}_{MODEL}/train.py --config lab/scripts/exp_{FE}_{MODEL}/config.json --seed {seed}`。
+- [ ] reproduction_command 格式正确：`python lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/train.py --config lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/config.json --seed {seed}`。
 - [ ] reproduction_command 中的配置文件路径指向的文件存在。
 
 ## 5. 模型版本目录 (Model Directory)
@@ -76,7 +74,7 @@
 - [ ] model_card.json 中的超参与 exp_best/config.json 中的超参完全一致。
 - [ ] model_card.json 中的验证集指标与 exp_best/metrics.json 中的指标一致。
 - [ ] model_card.json 中的测试集指标与 exp_best/eval/test_metrics.json 中的指标一致。
-- [ ] `products/experiments/experiment_plan.json` 已归档；`lab/experiments/experiment_log.csv` 执行日志完整，且已**复制**到 `products/experiments/experiment_log.csv`（交付副本与 lab 源一致）。
+- [ ] experiment_plan.json 和 experiment_log.csv 已汇总到 `products/experiments/` 和 `lab/experiments/`，内容完整。
 - [ ] 所有源代码（lab/scripts/exp_*/ + experiment_runner.py）保留在 `lab/scripts/`。
 - [ ] 所有 workflow 的确认记录已填写，且确认发生在进入下一 workflow 之前（可追溯）。
 

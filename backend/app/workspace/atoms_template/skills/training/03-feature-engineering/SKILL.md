@@ -8,14 +8,6 @@ version: 2.0
 
 > 本 Skill 是 AutoML 流水线的 Phase 3：在已理解的数据基础上，**设计多组特征工程实验策略，生成对应的可执行 Python 代码**。所有代码作为资产输出到指定路径，由后端工程回收并执行。本 Skill 不执行代码、不产出最终特征数据集（final_features_*.csv）。
 
-## 落盘约定
-
-- **过程代码**：`lab/scripts/fe_e*.py`（特征工程实验代码）
-- **过程数据（可选）**：`lab/data/cleaned_*.csv`、`lab/data/fe_e*/`（中间特征集，非最终交付）
-- **过程图表**：`lab/diagrams/`
-- **最终交付**：`products/reports/fe_report.md`
-- **WriteFile 硬约束**：代码写 `lab/scripts/`，报告写 `products/reports/fe_report.md`；禁止根目录裸文件名
-
 ## 1. 前置依赖（必须）
 
 本 Skill 依赖上游 Skill 的交付物：
@@ -43,13 +35,10 @@ version: 2.0
 ## 3. 决策树 (Decision Tree)
 
 根据数据模态和任务类型选择特征工程路径：
-1. **"设计清洗策略"** -> `workflows/01-data-cleaning-design.md`
-2. **"设计编码/缩放策略"** -> `workflows/02-encoding-scaling-design.md`
-3. **"设计构造策略"** -> `workflows/03-feature-construction-design.md`
-4. **"设计降维策略（可选，高维场景）"** -> `workflows/04-dimension-reduction-design.md`
-5. **"设计选择策略"** -> `workflows/05-feature-selection-design.md`
-6. **"组装实验代码 + 生成报告"** -> `workflows/06-experiment-code-assembly.md`
-7. **"完整特征工程代码工厂"** -> 按顺序执行 01 -> 02 -> 03 -> 04(可选) -> 05 -> 06。
+1. **"FE策略设计（清洗+编码+构造）"** -> `workflows/01-fe-strategy-design.md`
+2. **"降维与特征选择"** -> `workflows/02-dim-reduction-and-selection.md`
+3. **"代码组装与报告"** -> `workflows/03-code-assembly-and-report.md`
+4. **"完整特征工程代码工厂"** -> 按顺序执行 01 -> 02 -> 03。
 
 ## 4. 核心指令 (Core Instructions)
 
@@ -59,9 +48,7 @@ version: 2.0
 </role>
 
 <rule>
-1. **必须先输出统一 plan 并确认（强制）**：执行本次任务涉及的第一个 workflow 之前，必须先输出一份覆盖本 skill 全部 workflows（01-06）的统一 plan 供用户确认（确认后再执行）。
-   - plan 必须逐 workflow 列出强制产出物清单（逐项列文件名/路径），并声明 `lab/`（过程） vs `products/`（最终）分区与落点。
-   - plan 必须包含"产出物对照表"，逐条对照 workflows 文件中的 `## 产出物` 清单逐行复制。
+1. **执行前确认（强制）**：执行本 Skill 前需向用户确认将执行的 Workflow 列表和主要产出物路径。
 2. **必须设计 3-5 组实验策略（强制）**：每组策略在至少一个环节（清洗/编码/构造/降维/选择）上与其他组不同。必须覆盖"保守→标准→激进"范围。
 3. **不执行代码（强制）**：本 Skill 只生成代码文件（.py）和报告（.md），不执行代码、不产出数据集（final_features_*.csv）。
 4. **代码必须独立可运行（强制）**：每组实验代码必须包含完整的 `run(data_dir, output_dir, seed=42)` 入口函数，接受参数、加载数据、执行 pipeline、输出处理后的数据。
@@ -69,6 +56,7 @@ version: 2.0
 6. **每组策略必须有策略卡片（强制）**：报告中必须包含策略卡片，列出 5 个环节的方法、参数、预期效果。
 7. **策略设计必须引用上游报告（强制）**：清洗策略引用 quality_report，构造策略引用 correlation_report/pattern_report，降维决策引用 baseline_report。
 8. **Workflow 闸门（强制）**：每个 workflow 的产出物必须经确认无误并记录确认记录后，才允许进入下一个 workflow。
+9. **逐 Workflow 独立执行（强制）**：每个 workflow 必须独立加载、独立执行、独立产出。**禁止**编写单个脚本一次性组装所有 FE 策略代码（如一个脚本同时输出 fe_e1~fe_e5）。**禁止**跳过某个 workflow 的闸门。编排器必须通过 `UseSkill(name, resource="workflows/xx.md")` 逐个加载每个 workflow 文件。
 </rule>
 
 <thinking>
@@ -78,21 +66,15 @@ version: 2.0
 3) 每组策略的设计是否引用了上游报告的具体发现？（如"e1 清洗：KNN 填充，引用 quality_report 中 feature_A 缺失率 23.7%"）
 4) 生成的代码是否包含完整的 run() 入口函数？是否接受 data_dir 和 output_dir 参数？是否使用 sklearn Pipeline？是否注释了 fit/transform 分离点？
 5) 目标编码代码是否使用了 k-fold CV 方式？是否包含泄漏防护注释？
-6) 降维环节（若适用）是否评估了必要性（p > 100 或 N/p < 10）？降维策略是否作为实验变量之一？
-7) 最终产出物是否齐全？代码文件（fe_e1.py, fe_e2.py...）是否已输出到 `lab/scripts/`？特征工程报告是否已输出到 `products/reports/fe_report.md`？
-8) 代码是否可独立运行（语法正确、import 完整、参数化）？是否包含种子固化、日志输出、错误处理？
 </thinking>
 </instruction>
 
 ## 5. 资源索引 (Resource Index)
 
 - **Workflows**:
-  - `workflows/01-data-cleaning-design.md`
-  - `workflows/02-encoding-scaling-design.md`
-  - `workflows/03-feature-construction-design.md`
-  - `workflows/04-dimension-reduction-design.md`
-  - `workflows/05-feature-selection-design.md`
-  - `workflows/06-experiment-code-assembly.md`
+  - `workflows/01-fe-strategy-design.md`
+  - `workflows/02-dim-reduction-and-selection.md`
+  - `workflows/03-code-assembly-and-report.md`
 - **Templates**:
   - `templates/unified_execution_plan.md.tpl`
   - `templates/fe_report.md.tpl`
@@ -103,5 +85,7 @@ version: 2.0
   - `references/encoding_scaling_guide.md`
   - `references/feature_construction_guide.md`
   - `references/dimension_reduction_guide.md`
+  - `references/meta_knowledge.md`
+  - `references/feature_engineering_guide.md`
 - **Checklists**:
   - `checklists/readiness_check.md`

@@ -39,8 +39,7 @@ RUN /opt/venv/bin/python -m pip install --no-cache-dir \
     scipy>=1.11.0 \
     joblib>=1.3.0 \
     shap>=0.43.0 \
-    matplotlib>=3.7.0 \
-    seaborn>=0.12.0
+    joblib>=1.3.0
 
 ENV PATH="/opt/venv/bin:$PATH"
 ```
@@ -66,8 +65,7 @@ RUN /opt/venv/bin/python -m pip install --no-cache-dir \
     xgboost>=2.0.0 \
     lightgbm>=4.0.0 \
     shap>=0.43.0 \
-    matplotlib>=3.7.0 \
-    seaborn>=0.12.0 \
+    joblib>=1.3.0 \
     joblib>=1.3.0
 
 # HuggingFace 镜像（加速下载）

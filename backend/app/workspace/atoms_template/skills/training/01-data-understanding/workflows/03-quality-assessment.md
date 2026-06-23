@@ -67,23 +67,21 @@
 | 互斥约束 | 互斥类别不能同时出现 | 交叉检查 |
 | 依赖约束 | 若 A=某值 则 B 不能为空 | 条件检查 |
 
-### Step 5: 泄漏嫌疑排查（Leakage Pre-check）
+### Step 5: 泄漏嫌疑初筛（Leakage Pre-screening — Raw Data Level Only）
 
-**高相关性排查**：
+> **职责边界**：本 Step 仅做原始数据层面的相关性初筛。完整的泄漏检测（树模型重要性、时序前向泄漏、特征消融）由 Phase 2（`02-deep-analysis/workflows/02-multivariate-patterns.md` Part B）承接。此处只标记可疑列并移交，不执行排除决策。
+
+**高相关性初筛**：
 - 计算所有 X 列与 Y 列的相关性（Pearson/Cramér's V）
-- |r| > 0.99 的列标记为"高度可疑"
-- 0.90 < |r| ≤ 0.99 的列标记为"需人工审核"
+- |r| > 0.99 的列标记为"疑似泄漏，移交 Phase 2 深度分析"
+- 0.90 < |r| ≤ 0.99 的列标记为"需关注，Phase 2 确认"
 
 **列名/语义排查**：
 - 列名是否暗示"未来信息"？（如 `actual_result`、`final_status`、`outcome`）
 - 列值是否与 Y 完全一致或高度重合？
 - 是否存在 Y 的重编码版本？（如 Y=0/1，某列也是 0/1 且 100% 一致）
 
-**时间因果排查**：
-- 是否存在"数据收集时不可能知道"的列？
-  - 例如：预测客户是否会流失，但数据中包含 `cancellation_date`
-
-**产出**：将可疑泄漏列逐一列出，标注怀疑原因和建议操作（排除/保留但标记）。
+**产出**：将可疑泄漏列逐一列出，标注怀疑原因，操作建议统一为"移交 Phase 2 进行 ML 级泄漏分析（树模型 + 时序 + 消融）"。本 Step 不输出排除/保留决策。
 
 ### Step 6: 类别不平衡分析（分类任务专属）
 
@@ -92,47 +90,49 @@
 - 若 IR > 10：严重不平衡，建议在 `quality_report.md` 中标注风险
 - 若 IR > 50：极度不平衡，建议考虑重采样策略
 
-### Step 6: 可视化图表生成
+### Step 7: 标签质量评估（Label Quality Assessment）
 
-**生成以下图表**，保存到 `lab/diagrams/` 目录：
+在建模前检查目标变量的质量，因为标签噪声是 ML 项目失败的首要原因之一。
 
-| 图表名称 | 文件名 | 说明 |
-|---------|--------|------|
-| 缺失率分布条形图 | `03_missing_rate_bar.png` | 按列展示缺失率，按严重程度排序，标注分级颜色（绿/黄/橙/红） |
-| 异常值箱线图 | `03_outlier_boxplot.png` | 所有数值列的箱线图并排展示，异常点标红 |
-| 相关性热力图（泄漏排查） | `03_correlation_heatmap.png` | X 列与 Y 列的相关性矩阵，\|r\| > 0.99 的单元格标红高亮 |
-| 缺陷严重等级分布图 | `03_defect_severity.png` | Critical/Warning/Info 三级缺陷数量的饼图或条形图 |
-| 缺失模式矩阵 | `03_missing_pattern.png` | 缺失模式矩阵热力图（行=样本，列=特征，深色=缺失） |
+**A. 标签缺失检查**：
+- 统计 Y 列缺失率
+- 如果 Y 缺失率 > 5%，标记为 High 级缺陷："标签缺失率 {missing_rate}%，可能导致监督信号不足"
+- 缺失标签的样本必须排除（或标记为半监督学习场景）
 
-### Step 7: 生成质量报告
+**B. 标签分布异常**：
+- 检查是否有某类别仅含 1-2 个样本（无法学习）
+- 检查标签分布是否与业务先验一致（如已知正样本率约 5% 但数据中为 20%，可能存在采样偏差）
+- 分类任务：计算类别频率的变异系数 CV = std(class_counts) / mean(class_counts)，CV > 1.5 标记 Warning
 
-将所有分析结果和 Step 6 的图表路径汇总填入 `products/reports/quality_report.md`（使用模板 `templates/quality_report.md.tpl`）。
+**C. 标签一致性检查（如有多个标注源）**：
+- 如有多个标注源/标注时间/标注版本，检查标注一致性
+- Cohen's Kappa < 0.6 表示标注质量低，标记 Warning
+
+**D. 标签噪声迹象**：
+- 如果存在与 Y 高度相似但不完全相同的历史预测列（如 `pred_score_prev`），标记为"可能存在标签泄露或标注循环"
+- 检查 Y 值是否过于集中（如 99% 为正样本），标记为"标签信号极弱"
+
+产出：`quality_report.md` 中新增"标签质量"章节，包含上述 4 项检查结果。
+
+### Step 8: 生成质量报告
+
+将所有分析结果汇总填入 `products/reports/quality_report.md`（使用模板 `templates/quality_report.md.tpl`）。
 
 **强制要求**：
 - 必须包含明确的"通过/不通过"结论
 - 必须包含缺陷清单（按严重程度排序：Critical → Warning → Info）
 - 每个缺陷必须包含：位置（列/行）、类型、影响、建议修复方案
 - 泄漏排查结果必须显式列出
-- 报告中必须引用 Step 6 生成的图表路径
 
 ## 产出物
 
 - `products/reports/quality_report.md`：质量评估报告（含通过/不通过结论、缺陷清单、修复建议）
 - `lab/scripts/quality_check.py`：质量检查脚本（可独立运行）
-- `lab/diagrams/03_missing_rate_bar.png`：缺失率分布条形图
-- `lab/diagrams/03_outlier_boxplot.png`：异常值箱线图
-- `lab/diagrams/03_correlation_heatmap.png`：相关性热力图（泄漏排查）
-- `lab/diagrams/03_defect_severity.png`：缺陷严重等级分布图
-- `lab/diagrams/03_missing_pattern.png`：缺失模式矩阵
 
-## 闸门（确认后进入下一 Workflow）
-
-在进入 `workflows/04-data-split.md` 前，必须确认：
-- **强制产出物是否齐全**：`quality_report.md`、`quality_check.py` 已生成
-- **可视化图表是否齐全**：5 张图表均已生成并保存到 `lab/diagrams/` 目录
-- `quality_report.md` 包含明确的"通过/不通过"结论
-- `quality_report.md` 已引用所有图表的路径
-- 缺陷清单按严重程度排序，每个缺陷有可操作的修复建议
-- 泄漏排查已完成，可疑列已列出并标注原因
-- 类别不平衡分析（若为分类任务）已完成并标注风险等级
-- 确认记录已追加到 `quality_report.md` 末尾
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/quality_report.md` 已生成，含明确的通过/不通过结论
+- [ ] `lab/scripts/quality_check.py` 已生成，可独立运行
+- [ ] 缺陷清单按严重程度排序（Critical → Warning → Info），每个缺陷含位置/类型/影响/建议修复方案
+- [ ] 标签质量评估已完成（缺失率、分布异常、一致性、噪声迹象）
+- [ ] 泄漏嫌疑列已逐一列出，标注怀疑原因，操作建议为"移交 Phase 2"
+- [ ] 可进入下一 Workflow

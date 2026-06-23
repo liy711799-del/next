@@ -10,6 +10,29 @@
 import { ChatBlock, ChatMessage, StreamEnvelope, TurnDTO, TurnPart } from '@/types/chat'
 import { ToolCallStatus } from '@/components/ToolStatusItem'
 
+/** Track and suppress LangGraph-internal turns from the public chat timeline. */
+export function createInternalTurnEventFilter(): (env: StreamEnvelope) => boolean {
+  const internalTurnIds = new Set<string>()
+
+  return (env: StreamEnvelope): boolean => {
+    const data = env.payload || {}
+    if (env.kind === 'turn_started') {
+      const turnId = typeof data.turn_id === 'string' ? data.turn_id : ''
+      const turnKind = typeof data.turn_kind === 'string' ? data.turn_kind : ''
+      const anchorId = typeof data.anchor_turn_id === 'string' ? data.anchor_turn_id : ''
+      if (turnId && (turnKind.startsWith('orchestration_') || internalTurnIds.has(anchorId))) {
+        internalTurnIds.add(turnId)
+        return true
+      }
+    }
+
+    const candidateIds = [data.turn_id, data.message_id, data.assistant_message_id]
+    return candidateIds.some(
+      (value) => typeof value === 'string' && internalTurnIds.has(value),
+    )
+  }
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function parseState(part: TurnPart): Record<string, any> {

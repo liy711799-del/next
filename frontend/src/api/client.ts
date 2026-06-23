@@ -3,20 +3,8 @@ import type {
   FeishuSyncResult,
   FeishuSyncStatusResponse,
 } from '@/types/project'
-import {
-  getAuthToken,
-  parseTokenFields,
-  persistTokens,
-  setAuthToken,
-  type TokenPair,
-} from '@/api/authSession'
-import {
-  http,
-  httpArrayBuffer,
-  httpBlob,
-  httpFormData,
-  refreshAccessToken,
-} from '@/api/httpClient'
+import { reportApiError } from '@/utils/errorReporter'
+import { recordHttpTrace, tracedFetch } from '@/utils/traceHttp'
 
 type ProjectCreateResponse = { project_id: string }
 type RunCreateResponse = { run_id: string; llm_profile_id?: string | null }
@@ -56,18 +44,10 @@ export type AuthLoginRequest = {
 }
 
 export type AuthLoginResponse = {
-  access_token?: string
-  accessToken?: string
-  refresh_token?: string
-  refreshToken?: string
-  expires_in?: number
-  expiresIn?: number
-  token_type?: string
-  tokenType?: string
+  access_token: string
+  token_type: string
   user: AuthUser
 }
-
-export type AuthTokens = TokenPair
 
 export type ProjectListItem = {
   project_id: string
@@ -183,20 +163,83 @@ export type ExecutionLogResponse = {
   has_more?: boolean
 }
 
-export function extractLoginTokens(res: AuthLoginResponse): TokenPair {
-  const parsed = parseTokenFields(res as unknown as Record<string, unknown>)
-  if (!parsed) throw new Error('login_missing_access_token')
-  return parsed
+async function http<T>(url: string, init?: RequestInit): Promise<T> {
+  const startedAt = performance.now()
+  const method = String(init?.method || 'GET').toUpperCase()
+  const token = getAuthToken()
+  try {
+    const res = await fetch(url, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init?.headers || {}),
+      },
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      const httpError = new Error(`http_${res.status}:${text || url}`)
+      ;(httpError as Error & { __traceRecorded?: boolean }).__traceRecorded = true
+      recordHttpTrace({
+        url,
+        method,
+        status: res.status,
+        durationMs: Math.round(performance.now() - startedAt),
+        error: httpError,
+      })
+      reportApiError({
+        url,
+        method,
+        status: res.status,
+        error: httpError,
+        source: 'api/client.http',
+      })
+      throw httpError
+    }
+    return (await res.json()) as T
+  } catch (error) {
+    if ((error as Error & { __traceRecorded?: boolean })?.__traceRecorded) {
+      throw error
+    }
+    recordHttpTrace({
+      url,
+      method,
+      durationMs: Math.round(performance.now() - startedAt),
+      error,
+    })
+    reportApiError({
+      url,
+      method,
+      error,
+      source: 'api/client.http',
+    })
+    throw error
+  }
 }
 
-export { getAuthToken, setAuthToken }
+let _authToken: string | null = null
+
+export function setAuthToken(token: string | null) {
+  _authToken = token
+  if (token) localStorage.setItem('atoms:token', token)
+  else localStorage.removeItem('atoms:token')
+}
+
+export function getAuthToken(): string | null {
+  if (_authToken) return _authToken
+  const token = localStorage.getItem('atoms:token')
+  _authToken = token
+  return token
+}
+
+
 export const api = {
   /** 登录（tenantId + 用户名 + 密码） */
   login(tenantId: string, username: string, password: string) {
     const body: AuthLoginRequest = { tenantId, username, password }
     return http<AuthLoginResponse>('/api/auth/login', {
       method: 'POST',
-      data: body,
+      body: JSON.stringify(body),
     })
   },
 
@@ -219,14 +262,14 @@ export const api = {
   createUser(payload: { username: string; password: string; is_admin?: boolean; is_active?: boolean }) {
     return http<AuthUser>('/api/admin/users', {
       method: 'POST',
-      data: payload,
+      body: JSON.stringify(payload),
     })
   },
 
   updateUser(userId: string, patch: { is_admin?: boolean; is_active?: boolean }) {
     return http<AuthUser>(`/api/admin/users/${userId}`, {
       method: 'PATCH',
-      data: patch,
+      body: JSON.stringify(patch),
     })
   },
 
@@ -248,7 +291,7 @@ export const api = {
       return Promise.reject(new Error('Project creation already in progress'))
     }
     isCreatingProject = true
-    return http<ProjectCreateResponse>('/api/projects', { method: 'POST', data: { name } })
+    return http<ProjectCreateResponse>('/api/projects', { method: 'POST', body: JSON.stringify({ name }) })
       .finally(() => {
         isCreatingProject = false
       })
@@ -261,7 +304,7 @@ export const api = {
   patchProject(projectId: string, req: PatchProjectRequest) {
     return http<ProjectListItem>(`/api/projects/${projectId}`, {
       method: 'PATCH',
-      data: req,
+      body: JSON.stringify(req),
     })
   },
 
@@ -274,7 +317,7 @@ export const api = {
   patchProjectConfig(projectId: string, agent_type: string) {
     return http<ProjectConfig>(`/api/projects/${projectId}/config`, {
       method: 'PATCH',
-      data: { agent_type },
+      body: JSON.stringify({ agent_type }),
     })
   },
 
@@ -299,7 +342,7 @@ export const api = {
   addProjectMember(tenantId: string, projectId: string, memberId: string) {
     return http<{ ok: boolean }>(
       `/api/v1/tenants/${encodeURIComponent(tenantId)}/projects/${encodeURIComponent(projectId)}/members`,
-      { method: 'POST', data: { member_id: memberId } },
+      { method: 'POST', body: JSON.stringify({ member_id: memberId }) },
     )
   },
 
@@ -320,7 +363,7 @@ export const api = {
   addFeishuLink(projectId: string, url: string) {
     return http<FeishuLink>(`/api/projects/${encodeURIComponent(projectId)}/feishu/links`, {
       method: 'POST',
-      data: { url },
+      body: JSON.stringify({ url }),
     })
   },
 
@@ -328,7 +371,7 @@ export const api = {
   previewFeishuLink(url: string) {
     return http<{ url: string; title: string }>(`/api/feishu/preview`, {
       method: 'POST',
-      data: { url },
+      body: JSON.stringify({ url }),
     })
   },
 
@@ -343,7 +386,7 @@ export const api = {
   triggerFeishuSync(projectId: string, linkId?: string, force = false) {
     return http<FeishuSyncResult>(`/api/projects/${encodeURIComponent(projectId)}/feishu/sync`, {
       method: 'POST',
-      data: { link_id: linkId ?? null, force },
+      body: JSON.stringify({ link_id: linkId ?? null, force }),
     })
   },
 
@@ -354,7 +397,7 @@ export const api = {
   createRun(projectId: string, name: string, dataset_dir: string | null = null) {
     return http<RunCreateResponse>(`/api/projects/${projectId}/runs`, {
       method: 'POST',
-      data: { name, dataset_dir },
+      body: JSON.stringify({ name, dataset_dir }),
     })
   },
 
@@ -386,7 +429,7 @@ export const api = {
   patchRun(projectId: string, runId: string, patch: { llm_profile_id?: string; name?: string }) {
     return http<RunGetResponse>(`/api/projects/${projectId}/runs/${runId}`, {
       method: 'PATCH',
-      data: patch,
+      body: JSON.stringify(patch),
     })
   },
 
@@ -412,21 +455,50 @@ export const api = {
   sendInput(projectId: string, runId: string, payload: { text: string; confirm_plan?: boolean }) {
     return http<{ ok: boolean; enqueued?: boolean; user_turn_id?: string; queue_position?: number }>(`/api/projects/${projectId}/runs/${runId}/input`, {
       method: 'POST',
-      data: payload,
+      body: JSON.stringify(payload),
     })
+  },
+
+  /** LangGraph 编排：启动 AutoML 9-Phase 流水线（与聊天 /input 独立） */
+  startPipeline(
+    projectId: string,
+    runId: string,
+    payload: {
+      task_desc?: string
+      max_layers?: number
+      max_retries_per_layer?: number
+      max_total_trials?: number
+      max_wall_time_s?: number
+      job_timeout_s?: number
+      auto_confirm?: boolean
+    },
+  ) {
+    return http<{ ok: boolean; run_id: string; thread_id: string }>(
+      `/api/projects/${projectId}/runs/${runId}/pipeline/start`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    )
+  },
+
+  getPipelineState(projectId: string, runId: string) {
+    return http<{
+      values: Record<string, unknown>
+      next: string[]
+      interrupts: unknown[]
+      awaiting_job: boolean
+    }>(`/api/projects/${projectId}/runs/${runId}/pipeline/state`)
   },
 
   stopRun(projectId: string, runId: string) {
     return http<{ ok: boolean }>(`/api/projects/${projectId}/runs/${runId}/stop`, {
       method: 'POST',
-      data: {},
+      body: '{}',
     })
   },
 
   retryRun(projectId: string, runId: string, payload?: { anchor_user_turn_id?: string }) {
     return http<{ ok: boolean; enqueued?: boolean; anchor_user_turn_id?: string; retry_supersedes_turn_id?: string; queue_position?: number }>(`/api/projects/${projectId}/runs/${runId}/retry`, {
       method: 'POST',
-      data: payload || {},
+      body: JSON.stringify(payload || {}),
     })
   },
 
@@ -444,53 +516,45 @@ export const api = {
   },
 
   uploadFiles(projectId: string, files: File[], onProgress?: (percent: number) => void) {
-    const form = new FormData()
-    const paths: string[] = []
-    files.forEach((f) => {
-      form.append('files', f)
-      const relativePath = (f as File & { path?: string }).path || f.webkitRelativePath || f.name
-      paths.push(relativePath)
-    })
-    form.append('paths', JSON.stringify(paths))
-
-    const sendUpload = (retried: boolean): Promise<UploadFilesResponse> =>
-      new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest()
-        xhr.open('POST', `/api/projects/${projectId}/files/upload`)
-        const token = getAuthToken()
-        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
-
-        if (onProgress) {
-          xhr.upload.onprogress = (e) => {
-            if (e.lengthComputable) {
-              onProgress((e.loaded / e.total) * 100)
-            }
-          }
-        }
-
-        xhr.onload = () => {
-          if (xhr.status === 401 && !retried) {
-            void refreshAccessToken()
-              .then(() => sendUpload(true).then(resolve, reject))
-              .catch(reject)
-            return
-          }
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try {
-              resolve(JSON.parse(xhr.responseText) as UploadFilesResponse)
-            } catch {
-              reject(new Error('Invalid JSON response'))
-            }
-          } else {
-            reject(new Error(`http_${xhr.status}:${xhr.responseText || ''}`))
-          }
-        }
-
-        xhr.onerror = () => reject(new Error('Network error'))
-        xhr.send(form)
+    return new Promise<UploadFilesResponse>((resolve, reject) => {
+      const form = new FormData()
+      const paths: string[] = []
+      files.forEach((f) => {
+        form.append('files', f)
+        const relativePath = (f as any).path || f.webkitRelativePath || f.name
+        paths.push(relativePath)
       })
 
-    return sendUpload(false)
+      form.append('paths', JSON.stringify(paths))
+
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', `/api/projects/${projectId}/files/upload`)
+      const token = getAuthToken()
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+
+      if (onProgress) {
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            onProgress((e.loaded / e.total) * 100)
+          }
+        }
+      }
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText))
+          } catch (e) {
+            reject(new Error('Invalid JSON response'))
+          }
+        } else {
+          reject(new Error(`http_${xhr.status}:${xhr.responseText || ''}`))
+        }
+      }
+
+      xhr.onerror = () => reject(new Error('Network error'))
+      xhr.send(form)
+    })
   },
 
   filesTree(projectId: string, path = '/', max_nodes = 800) {
@@ -509,24 +573,68 @@ export const api = {
   async filesRawBlob(projectId: string, path: string): Promise<string> {
     const qs = new URLSearchParams()
     qs.set('path', path)
+    const token = getAuthToken()
     const requestUrl = `/api/projects/${projectId}/files/raw?${qs.toString()}`
-    const blob = await httpBlob(requestUrl)
+    const res = await tracedFetch(
+      requestUrl,
+      {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      { projectId, source: 'api.filesRawBlob' },
+    )
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      throw new Error(`http_${res.status}:${text || ''}`)
+    }
+    const blob = await res.blob()
     return URL.createObjectURL(blob)
   },
 
+  // Raw bytes as ArrayBuffer — used by docx-preview / SheetJS to render Office files.
   async filesRawArrayBuffer(projectId: string, path: string): Promise<ArrayBuffer> {
     const qs = new URLSearchParams()
     qs.set('path', path)
+    const token = getAuthToken()
     const url = `/api/projects/${projectId}/files/raw?${qs.toString()}`
-    return httpArrayBuffer(url)
+    const res = await tracedFetch(
+      url,
+      {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      { projectId, source: 'api.filesRawArrayBuffer' },
+    )
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      throw new Error(`http_${res.status}:${text || ''}`)
+    }
+    return res.arrayBuffer()
   },
 
+  // One-click download: fetch with disposition=attachment then trigger a browser save.
   async filesDownload(projectId: string, path: string): Promise<void> {
     const qs = new URLSearchParams()
     qs.set('path', path)
     qs.set('disposition', 'attachment')
+    const token = getAuthToken()
     const url = `/api/projects/${projectId}/files/raw?${qs.toString()}`
-    const blob = await httpBlob(url)
+    const res = await tracedFetch(
+      url,
+      {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      { projectId, source: 'api.filesDownload' },
+    )
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      throw new Error(`http_${res.status}:${text || ''}`)
+    }
+    const blob = await res.blob()
     const objectUrl = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = objectUrl
@@ -534,6 +642,7 @@ export const api = {
     document.body.appendChild(a)
     a.click()
     a.remove()
+    // Revoke after the click has had a chance to start the download.
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
   },
 
@@ -544,7 +653,7 @@ export const api = {
       `/api/projects/${projectId}/files/content?${qs.toString()}`,
       {
         method: 'PUT',
-        data: { content },
+        body: JSON.stringify({ content }),
       },
     )
   },
@@ -552,14 +661,14 @@ export const api = {
   moveFile(projectId: string, srcPath: string, dstPath: string) {
     return http<{ src: string; dst: string; status: string }>(`/api/projects/${projectId}/files/move`, {
       method: 'POST',
-      data: { src_path: srcPath, dst_path: dstPath },
+      body: JSON.stringify({ src_path: srcPath, dst_path: dstPath }),
     })
   },
 
   deleteFile(projectId: string, path: string) {
     return http<{ path: string; trash_path: string; status: string }>(`/api/projects/${projectId}/files/delete`, {
       method: 'POST',
-      data: { path },
+      body: JSON.stringify({ path }),
     })
   },
 
@@ -569,7 +678,7 @@ export const api = {
       `/api/projects/${projectId}/files/archive/restore`,
       {
         method: 'POST',
-        data: { path },
+        body: JSON.stringify({ path }),
       },
     )
   },
@@ -580,7 +689,7 @@ export const api = {
       `/api/projects/${projectId}/files/archive/permanent_delete`,
       {
         method: 'POST',
-        data: { path },
+        body: JSON.stringify({ path }),
       },
     )
   },
@@ -588,26 +697,26 @@ export const api = {
   mkdir(projectId: string, path: string) {
     return http<{ path: string; status: string }>(`/api/projects/${projectId}/files/mkdir`, {
       method: 'POST',
-      data: { path },
+      body: JSON.stringify({ path }),
     })
   },
 
   createFile(projectId: string, path: string) {
     return http<CreateFileResponse>(`/api/projects/${projectId}/files/create`, {
       method: 'POST',
-      data: { path },
+      body: JSON.stringify({ path }),
     })
   },
 
   approveToolCall(projectId: string, runId: string, approvalId: string) {
     return http<{ ok: boolean; result?: any }>(
       `/api/projects/${projectId}/runs/${runId}/approvals/${approvalId}/approve`,
-      { method: 'POST', data: {} },
+      { method: 'POST', body: '{}' },
     )
   },
 
   rejectToolCall(projectId: string, runId: string, approvalId: string) {
-    return http<{ ok: boolean }>(`/api/projects/${projectId}/runs/${runId}/approvals/${approvalId}/reject`, { method: 'POST', data: {} })
+    return http<{ ok: boolean }>(`/api/projects/${projectId}/runs/${runId}/approvals/${approvalId}/reject`, { method: 'POST', body: '{}' })
   },
 
   listApprovals(projectId: string, runId: string) {
@@ -638,20 +747,23 @@ export const api = {
     if (params.projectId) form.append('project_id', params.projectId)
     if (params.runId) form.append('run_id', params.runId)
     params.images.forEach((f) => form.append('images', f))
-    return httpFormData<{ case_id: string }>('/api/feedback', form)
+    const token = getAuthToken()
+    const res = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      throw new Error(`http_${res.status}:${text || ''}`)
+    }
+    return res.json()
   },
 }
 
 /** 写入 token 并拉取当前用户（OAuth 回调 / bootstrap 共用） */
-export async function establishSessionUser(
-  accessToken: string,
-  tokens?: Partial<TokenPair>,
-): Promise<AuthUser> {
-  persistTokens({
-    accessToken,
-    refreshToken: tokens?.refreshToken ?? null,
-    expiresIn: tokens?.expiresIn ?? null,
-  })
+export async function establishSessionUser(accessToken: string): Promise<AuthUser> {
+  setAuthToken(accessToken)
   return api.me()
 }
 

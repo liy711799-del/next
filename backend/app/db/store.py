@@ -1514,6 +1514,7 @@ class DbStore:
         project_id: str,
         run_id: str,
         include_superseded: bool = False,
+        include_internal: bool = True,
         limit: int = 200,
         before: str | None = None,
         before_id: str | None = None,
@@ -1533,6 +1534,8 @@ class DbStore:
         params: list[Any] = [run_id]
         if not include_superseded:
             where += " AND superseded_by_turn_id IS NULL"
+        if not include_internal:
+            where += " AND kind NOT IN ('orchestration_input', 'orchestration_response')"
         if before:
             if before_id:
                 where += " AND (created_at < ? OR (created_at = ? AND id < ?))"
@@ -1675,6 +1678,7 @@ class DbStore:
         project_id: str,
         run_id: str,
         include_superseded: bool = False,
+        include_internal: bool = True,
         limit: int = 200,
         before: str | None = None,
         before_id: str | None = None,
@@ -1684,6 +1688,7 @@ class DbStore:
             project_id=project_id,
             run_id=run_id,
             include_superseded=include_superseded,
+            include_internal=include_internal,
             limit=limit,
             before=before,
             before_id=before_id,
@@ -1716,5 +1721,4 @@ class DbStore:
 
 
 db_store = DbStore()
-
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-评估脚本: exp_{FE_ID}_{MODEL_ID}
+评估脚本: exp_l{LAYER}_{FE}_{MODEL}
 ==========================================
 FE 策略: {FE_DESCRIPTION}
 模型: {MODEL_NAME}
@@ -13,10 +13,10 @@ FE 策略: {FE_DESCRIPTION}
   - model_selection_report.md: {MODEL_REF}
 
 用法:
-  python evaluate.py --model-path lab/experiments/exp_{FE_ID}_{MODEL_ID}/best_model.pkl \\
-                     --pipeline-path lab/experiments/exp_{FE_ID}_{MODEL_ID}/feature_pipeline.pkl \\
-                     --config lab/scripts/exp_{FE_ID}_{MODEL_ID}/config.json \\
-                     --output-dir lab/experiments/exp_{FE_ID}_{MODEL_ID}/eval/
+  python evaluate.py --model-path lab/experiments/exp_l{LAYER}_{FE}_{MODEL}/best_model.pkl \\
+                     --pipeline-path lab/experiments/exp_l{LAYER}_{FE}_{MODEL}/feature_pipeline.pkl \\
+                     --config lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/config.json \\
+                     --output-dir lab/experiments/exp_l{LAYER}_{FE}_{MODEL}/eval/
 """
 
 import os
@@ -50,17 +50,96 @@ def load_config(config_path: str) -> Dict:
         return json.load(f)
 
 
-def load_model(model_path: str):
-    """加载训练好的模型（支持 .pkl 和 .pth）"""
+def validate_eval_config(config: Dict) -> None:
+    """
+    验证评估 config 包含所有必需字段。
+    """
+    REQUIRED_KEYS = {
+        "experiment_id": "实验 ID",
+        "model_name": "模型名称",
+        "task_type": "任务类型",
+        "target_column": "目标列名",
+    }
+    missing = [f"{k}({desc})" for k, desc in REQUIRED_KEYS.items() if k not in config]
+    if missing:
+        raise ValueError(f"评估 config.json 缺少必需字段: {', '.join(missing)}")
+
+
+def load_model(model_path: str, config: Dict = None):
+    """
+    加载训练好的模型（支持 .pkl 和 .pth）。
+
+    对于 .pkl（传统 ML）：直接反序列化返回模型对象。
+    对于 .pth（DL）：从同目录 model_arch.py 导入模型类，重建模型后加载权重。
+
+    model_arch.py 由 Phase 6 代码生成时与 train.py 一同生成，
+    包含 nn.Module 类定义和 build_{model}_model() 工厂函数。
+    """
     import joblib
     if model_path.endswith(".pkl"):
-        return joblib.load(model_path)
+        model = joblib.load(model_path)
+        logger.info(f"ML 模型已加载 (.pkl): {type(model).__name__}")
+        return model
+
     elif model_path.endswith(".pth"):
         import torch
+
         checkpoint = torch.load(model_path, map_location="cpu")
-        return checkpoint  # 返回 checkpoint dict
+
+        # 从同目录的 model_arch.py 导入模型构建函数
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        model_arch_path = os.path.join(script_dir, "model_arch.py")
+
+        if not os.path.exists(model_arch_path):
+            raise FileNotFoundError(
+                f"DL 模型评估需要 model_arch.py（与 evaluate.py 同目录），"
+                f"但未找到: {model_arch_path}。"
+                f"请确认 Phase 6 代码生成时已为 DL 模型生成 model_arch.py。"
+            )
+
+        # 动态导入 model_arch 模块
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("model_arch", model_arch_path)
+        model_arch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(model_arch)
+
+        # 查找 build 函数（约定：build_{model_name}_model 或 get_model_builder）
+        model_name = (config or {}).get("model_name", "").lower()
+        builder = None
+
+        # 优先查找 get_model_builder() 通用接口
+        if hasattr(model_arch, "get_model_builder"):
+            builder = model_arch.get_model_builder()
+        else:
+            # 按模型名匹配 build_xxx_model 函数
+            for attr_name in dir(model_arch):
+                if attr_name.startswith("build_") and attr_name.endswith("_model"):
+                    builder = getattr(model_arch, attr_name)
+                    break
+
+        if builder is None:
+            raise RuntimeError(
+                f"model_arch.py 中未找到模型构建函数。"
+                f"需要 get_model_builder() 或 build_{{model}}_model() 函数。"
+            )
+
+        # 从 checkpoint 读取架构参数并构建模型
+        arch_params = checkpoint.get("arch_params", {})
+        input_dim = arch_params.get("input_dim", config.get("n_features", 12) if config else 12)
+        output_dim = arch_params.get("output_dim", 1)
+
+        model = builder(input_dim=input_dim, output_dim=output_dim, **arch_params)
+        model.load_state_dict(checkpoint["model_state_dict"])
+        model.eval()
+
+        logger.info(f"DL 模型已加载 (.pth): {type(model).__name__}, 参数量: {sum(p.numel() for p in model.parameters()):,}")
+        return model
+
     else:
-        return joblib.load(model_path)
+        # fallback：尝试 joblib 加载
+        model = joblib.load(model_path)
+        logger.info(f"模型已加载 (fallback): {type(model).__name__}")
+        return model
 
 
 def load_pipeline(pipeline_path: str):
@@ -222,6 +301,7 @@ def run(
     """
     # === 1. 加载配置 ===
     config = load_config(config_path or CONFIG_PATH)
+    validate_eval_config(config)  # ← 验证必需字段
 
     # === 2. 设置输出目录 ===
     exp_name = config["experiment_id"]
@@ -241,7 +321,7 @@ def run(
     model_path = model_path or config.get("model_path", os.path.join(os.path.dirname(__file__), "output", "best_model.pkl"))
     pipeline_path = pipeline_path or config.get("pipeline_path", os.path.join(os.path.dirname(__file__), "output", "feature_pipeline.pkl"))
 
-    model = load_model(model_path)
+    model = load_model(model_path, config)
     logger.info(f"模型已加载: {model_path}")
 
     pipeline = load_pipeline(pipeline_path)
@@ -256,12 +336,44 @@ def run(
     y_test = raw_test.pop(target_col)
     logger.info(f"测试数据加载完成: test={len(raw_test)}")
 
+    # === 5.5 数据校验 ===
+    if len(raw_test) == 0:
+        raise ValueError("测试数据集为空。请检查数据文件路径。")
+    if target_col not in raw_test.columns:
+        raise ValueError(f"目标列 '{target_col}' 不在测试数据中。可用列: {list(raw_test.columns[:10])}...")
+
     # === 6. 特征变换 ===
     X_test = pipeline.transform(raw_test)
     logger.info(f"特征变换完成: test={X_test.shape[0]}×{X_test.shape[1]}")
 
     # === 7. 预测 ===
-    if hasattr(model, "predict_proba"):
+    is_dl_model = hasattr(model, "parameters") and not hasattr(model, "fit")  # PyTorch 模型检测
+
+    if is_dl_model:
+        # DL 模型：通过 PyTorch forward pass 预测
+        import torch
+        model.eval()
+        with torch.no_grad():
+            X_tensor = torch.FloatTensor(X_test.values if hasattr(X_test, 'values') else X_test)
+            output = model(X_tensor)
+            if output.dim() > 1 and output.shape[-1] > 1:
+                # 多输出（分类或多步回归）
+                if task_type and "classification" in task_type:
+                    y_proba_all = torch.softmax(output, dim=-1).numpy()
+                    y_pred = np.argmax(y_proba_all, axis=-1)
+                    y_proba = y_proba_all[:, 1] if y_proba_all.shape[-1] == 2 else y_proba_all
+                else:
+                    y_pred = output.numpy().flatten() if output.shape[-1] == 1 else output.numpy()
+                    y_proba = None
+            else:
+                # 单输出（回归或二分类 logits）
+                y_pred = output.numpy().flatten()
+                if task_type and "classification" in task_type:
+                    y_proba = 1 / (1 + np.exp(-y_pred))  # sigmoid
+                    y_pred = (y_proba > 0.5).astype(int)
+                else:
+                    y_proba = None
+    elif hasattr(model, "predict_proba"):
         y_pred = model.predict(X_test)
         y_proba = model.predict_proba(X_test)
     else:
@@ -285,25 +397,54 @@ def run(
         comparison = compute_baseline_comparison(metrics, baseline_metrics)
         logger.info(f"基线对比完成: {comparison}")
 
-    # === 10. 保存结果 ===
+    # === 10. 保存结果（统一 Schema，与 train.py 的 metrics.json 结构对齐）===
     eval_results = {
+        # --- 实验标识（与 train.py 一致）---
         "experiment_id": exp_name,
+        "layer_id": config.get("layer_id", 1),
         "model_name": config["model_name"],
         "fe_strategy": config.get("fe_strategy", ""),
         "task_type": task_type,
-        "test_metrics": metrics,
+        "seed": config.get("seed", 42),
+
+        # --- 可复现性（与 train.py 一致）---
+        "data_sha256": config.get("data_sha256", {}),
+        "code_sha256": config.get("code_sha256", {}),
+
+        # --- 指标（在 train.py 基础上追加 test 指标）---
+        "train_metrics": config.get("train_metrics", {}),  # 从 config 中获取（如有）
+        "val_metrics": config.get("val_metrics", {}),      # 从 config 中获取（如有）
+        "test_metrics": metrics,                            # 本次评估填入
+
+        # --- 基线对比（evaluate.py 独有）---
         "baseline_comparison": comparison,
+
+        # --- 评估信息（evaluate.py 独有）---
         "evaluated_at": datetime.now().isoformat(),
         "n_test_samples": len(y_test),
         "n_features": X_test.shape[1],
+
+        # --- 产物路径（统一列出）---
+        "artifact_paths": {
+            "test_metrics_json": os.path.join(save_dir, "test_metrics.json"),
+            "evaluate_log": os.path.join(save_dir, "evaluate.log"),
+            "shap_plots": os.path.join(save_dir, "shap"),
+            "uncertainty_report": os.path.join(save_dir, "uncertainty"),
+        },
     }
 
     output_path = os.path.join(save_dir, "test_metrics.json")
     with open(output_path, "w") as f:
-        json.dump(eval_results, f, indent=2, default=str)
+        json.dump(eval_results, f, indent=2, ensure_ascii=False, default=str)
 
     logger.info(f"评估结果已保存: {output_path}")
-    return eval_results
+
+    # === 返回标准化产物字典（供 evaluate_runner.py 使用）===
+    return {
+        "test_metrics_json": output_path,
+        "shap_plots": eval_results["artifact_paths"]["shap_plots"],
+        "uncertainty_report": eval_results["artifact_paths"]["uncertainty_report"],
+    }
 
 
 if __name__ == "__main__":

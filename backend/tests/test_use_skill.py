@@ -24,6 +24,7 @@ from app.agentbase.tools.registry import (  # noqa: E402
     assert_system_tools_have_parallel_metadata,
     system_tools,
 )
+from app.agentbase.tools.skill_loader import load_skill_payload  # noqa: E402
 from app.agentbase.tools.runtime import ToolCall, ToolError, tool_runtime  # noqa: E402
 from app.context import prompt_modules, skill_index as si  # noqa: E402
 
@@ -199,6 +200,45 @@ def test_use_skill_data_understanding_nested(ws_training: Path):
     assert result["ok"] is True
     assert result["skill"] == "data-understanding"
     assert "数据理解" in result["content"] or "data" in result["content"].lower()
+
+
+def test_shared_loader_loads_nested_phase_skill(ws_training: Path):
+    with patch.object(si, "workspace_root", return_value=ws_training):
+        result = load_skill_payload(project_id="p1", name="deep-analysis")
+
+    assert result["ok"] is True
+    assert result["skill"] == "deep-analysis"
+    assert "数据深层统计分析专家" in result["content"]
+    assert "workflows/01-advanced-correlation-analysis.md" in result["resources"]
+
+
+def test_shared_loader_loads_only_requested_phase_resource(ws_training: Path):
+    with patch.object(si, "workspace_root", return_value=ws_training):
+        result = load_skill_payload(
+            project_id="p1",
+            name="deep-analysis",
+            resource="workflows/01-advanced-correlation-analysis.md",
+        )
+
+    assert result["ok"] is True
+    assert result["skill"] == "deep-analysis"
+    assert result["resource"] == "workflows/01-advanced-correlation-analysis.md"
+    assert "content" in result
+    assert "resources" not in result
+
+
+def test_internal_use_skill_execution_has_no_tool_stream_side_effect(ws_training: Path):
+    with (
+        patch.object(si, "workspace_root", return_value=ws_training),
+        patch("app.agentbase.tools.runtime.emit_tool_stream") as emit_stream,
+    ):
+        result = tool_runtime.execute_use_skill_internal(
+            project_id="p1",
+            name="deep-analysis",
+        )
+
+    assert result["skill"] == "deep-analysis"
+    emit_stream.assert_not_called()
 
 
 def test_list_skill_names_includes_nested_training(ws_training: Path):

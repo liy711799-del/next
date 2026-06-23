@@ -13,7 +13,7 @@
 
 ## 1. 执行计划与交付分区 (Plan & Delivery)
 - [ ] 已在执行第一个 workflow 前输出"覆盖本次所有 workflows（01-03）的统一 plan"并获得用户确认。
-- [ ] plan 已逐 workflow 列出强制产出物清单：evaluate.py、shap_analysis.py、uncertainty_analysis.py、baseline_eval.py。
+- [ ] plan 已逐 workflow 列出强制产出物清单：evaluate.py、shap_analysis.py、uncertainty_analysis.py。
 - [ ] plan 已显式声明产物分区：过程文件输出至 `lab/scripts/exp_*/`。
 - [ ] plan 包含"产出物对照表"，已逐条对照 workflows 文件的 `## 产出物` 清单逐行复制。
 
@@ -22,7 +22,7 @@
 - [ ] 评估脚本覆盖当前任务类型的所有必含指标（参考 Workflow 01 Step 2 表格逐行核对）。
 - [ ] 每个任务类型有独立的指标函数（compute_regression_metrics / compute_binary_classification_metrics 等）。
 - [ ] 基线对比已实现：相对提升公式区分"越大越好"/"越小越好"，基线为 0 时改用绝对提升。
-- [ ] baseline_eval.py 已生成（全局共享），包含当前任务类型的正确基线策略。
+- [ ] 基线对比逻辑已内嵌到每个 evaluate.py 中（不再需要独立的 baseline_eval.py）。
 - [ ] 接口验证逻辑已嵌入 evaluate.py（模型文件存在性、pipeline 存在性、config.json 完整性）。
 - [ ] 每个 evaluate.py 支持 CLI 参数独立运行（--model-path, --pipeline-path, --config, --output-dir）。
 - [ ] 每个 evaluate.py 包含完整的 `run()` 入口函数。
@@ -38,18 +38,13 @@
 - [ ] SHAP 值求和验证逻辑已嵌入（sum(SHAP) ≈ prediction - base_value，误差 < 0.01）。
 - [ ] 每个 shap_analysis.py 支持 CLI 参数独立运行。
 
-## 4. 不确定性量化与可视化 (Workflow 03 — Uncertainty & Visualization)
+## 4. 不确定性量化 (Workflow 03 — Uncertainty Quantification)
 - [ ] 当前层每个实验组的 uncertainty_analysis.py 已生成（N_FE × N_MODELS 个）。
 - [ ] 回归 Bootstrap CI 已实现（1000 resamples，95% CI）。
 - [ ] 回归预测区间已实现（残差法：正态→±zσ，非正态→经验分位数）。
 - [ ] 分类概率校准已实现（ECE/MCE/Brier Score，10 个桶）。
 - [ ] 分类预测熵已实现（-sum(p*log(p))）。
 - [ ] 高不确定性样本识别已实现（Top-5 + 原因推测字段）。
-- [ ] 可视化图表生成逻辑已内嵌到脚本中：
-  - 回归：pred_vs_actual / residual_vs_pred / residual_hist / residual_qq / bootstrap_ci / uncertainty_samples
-  - 分类：roc_curve / calibration_curve / confusion_matrix / uncertainty_samples
-- [ ] 每个图表有明确用途和规范的命名。
-- [ ] 图表质量要求：标题/轴标签/图例/分辨率 ≥ 150 dpi / 中文字体正确。
 - [ ] 每个 uncertainty_analysis.py 支持 CLI 参数独立运行。
 
 ## 5. 跨 Workflow 一致性
@@ -73,7 +68,6 @@
 | 评估指标实现 | 通过/需返工 | | High/Med/Low | |
 | SHAP 可解释性 | 通过/需返工 | | High/Med/Low | |
 | 不确定性量化 | 通过/需返工 | | High/Med/Low | |
-| 可视化完整性 | 通过/需返工 | | Med | |
 | 基线评估 | 通过/需返工 | | High | |
 | 跨 Workflow 一致性 | 一致/不一致 | | High | |
 | 代码即资产 | 通过/需返工 | | High | |

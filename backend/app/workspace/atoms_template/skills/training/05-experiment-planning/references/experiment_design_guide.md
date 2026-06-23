@@ -89,6 +89,6 @@ Random Search 10-15 组，搜索空间：
 
 ## 断点续跑
 
-- 每个实验完成后在 `lab/experiments/experiment_log.csv` 标记 status=done
+- 每个实验完成后在 `experiment_log.csv` 标记 status=done
 - 运行器跳过 status=done 的实验
 - 中断后重新运行，从上一个未完成的实验继续

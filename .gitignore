@@ -106,8 +106,6 @@ celerybeat.pid
 
 # Environments
 .env
-.env.*
-!.env.example
 .venv
 env/
 venv/
@@ -148,7 +146,6 @@ wqrz_next/data/csv_export/ods_hfmes_tqmts25_dimin.csv
 
 # Node
 frontend/node_modules/
-**/.npm-cache/
 
 # uv
 .venv/

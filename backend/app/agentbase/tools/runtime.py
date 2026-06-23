@@ -45,7 +45,6 @@ from ...workspace.trash import (
 from ..plan_archive import archive_finished_plan
 from ..plan_brief import validate_plan_brief
 from ..plan_wrapup import aggregate_plan_artifacts
-from ...context.skill_index import _read_skill_meta, list_skill_names, resolve_skill_dir
 from ...context.memory_index import (
     MEMORY_REL_PREFIX,
     entry_heading_exists,
@@ -64,6 +63,7 @@ from ...context.memory_index import (
 from ...context.token_estimator import estimate_tokens_text
 from .image_generation import execute_generate_image
 from .patch_utils import apply_unified_diff, parse_unified_diff, PatchError
+from .skill_loader import SkillLoadError, load_skill_payload
 from ..cancel_guard import cancel_guard
 from agent_tools.core.package_builder import build_workflow_package_zip
 from agent_tools.core.parse_document import (
@@ -750,6 +750,16 @@ def coerce_tool_args(raw: Any, *, tool_name: str) -> dict[str, Any]:
 
 
 class ToolRuntime:
+    def execute_use_skill_internal(
+        self,
+        *,
+        project_id: str,
+        name: str,
+        resource: str | None = None,
+    ) -> dict[str, Any]:
+        """Execute UseSkill semantics for LangGraph without publishing UI tool events."""
+        return load_skill_payload(project_id=project_id, name=name, resource=resource)
+
     def execute(
         self,
         *,
@@ -1955,84 +1965,21 @@ class ToolRuntime:
         if name == "UseSkill":
             skill_query = str(args.get("name") or "").strip()
             resource = str(args.get("resource") or "").strip() or None
-
-            skill_dir = resolve_skill_dir(project_id, skill_query)
-            if skill_dir is None:
-                available = list_skill_names(project_id)
-                hint = f" 可用: {', '.join(available)}" if available else ""
-                raise ToolError(f"skill_not_found:{skill_query}{hint}")
-
-            # Resolve display name from frontmatter for streams/result.
-            skill_md_path = skill_dir / "SKILL.md"
             try:
-                skill_display_name, _ = _read_skill_meta(skill_md_path)
-            except Exception:
-                skill_display_name = skill_dir.name
-
-            _SUBRESOURCE_DIRS = ("workflows", "templates", "checklists", "references")
-            _PLAN_HINT = (
-                "已加载 Skill SOP。若当前没有 active plan，下一步必须调用 CreatePlan，"
-                "基于该 SOP 拆解细粒度、可验收步骤，等待用户确认后再执行。"
-            )
-            _PLAN_TRIGGER = {
-                "required": True,
-                "next_tool": "CreatePlan",
-                "instruction": _PLAN_HINT,
-            }
-
-            def _list_resources(base: Path) -> list[str]:
-                out: list[str] = []
-                for sub in _SUBRESOURCE_DIRS:
-                    d = base / sub
-                    if not d.is_dir():
-                        continue
-                    for f in sorted(d.rglob("*")):
-                        if f.is_file():
-                            out.append(str(f.relative_to(base)).replace("\\", "/"))
-                return out
-
-            if resource:
-                raw = resource.lstrip("/")
-                if ".." in raw.split("/"):
-                    raise ToolError("path_traversal_attempt")
-                target = (skill_dir / raw).resolve()
-                try:
-                    target.relative_to(skill_dir.resolve())
-                except ValueError as e:
-                    raise ToolError("path_traversal_attempt") from e
-                if not target.is_file():
-                    raise ToolError(f"resource_not_found:{resource}")
-                try:
-                    content = target.read_text(encoding="utf-8")
-                except OSError as e:
-                    raise ToolError(f"read_error:{e}") from e
-                stream_label = f"技能：{skill_display_name} · {raw}"
-                emit_tool_stream(
+                result = load_skill_payload(
                     project_id=project_id,
-                    run_id=run_id,
-                    tool_call_id=call.tool_call_id,
-                    channel="log",
-                    chunk=stream_label + "\n" + content[:2000],
-                    message_id=assistant_message_id,
+                    name=skill_query,
+                    resource=resource,
                 )
-                return {
-                    "ok": True,
-                    "tool_name": name,
-                    "skill": skill_display_name,
-                    "resource": raw,
-                    "content": content,
-                }
+            except SkillLoadError as exc:
+                raise ToolError(str(exc)) from exc
 
-            if not skill_md_path.is_file():
-                raise ToolError(f"skill_md_missing:{skill_display_name}")
-            try:
-                content = skill_md_path.read_text(encoding="utf-8")
-            except OSError as e:
-                raise ToolError(f"read_error:{e}") from e
-            resources = _list_resources(skill_dir)
-            stream_label = f"技能：{skill_display_name}"
+            stream_label = f"技能：{result['skill']}"
+            if result.get("resource"):
+                stream_label += f" · {result['resource']}"
+            content = str(result.get("content") or "")
             preview = content[:2000]
-            if len(content) > 2000:
+            if not result.get("resource") and len(content) > 2000:
                 preview += "\n...(truncated in stream)..."
             emit_tool_stream(
                 project_id=project_id,
@@ -2042,15 +1989,7 @@ class ToolRuntime:
                 chunk=stream_label + "\n" + preview,
                 message_id=assistant_message_id,
             )
-            return {
-                "ok": True,
-                "tool_name": name,
-                "skill": skill_display_name,
-                "content": content,
-                "resources": resources,
-                "plan_hint": _PLAN_HINT,
-                "plan_trigger": _PLAN_TRIGGER,
-            }
+            return result
 
         if name == "UseMemory":
             path_arg = str(args.get("path") or "").strip()

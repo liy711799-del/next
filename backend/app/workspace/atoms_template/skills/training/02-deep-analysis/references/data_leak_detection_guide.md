@@ -77,8 +77,8 @@ def calculate_psi(expected, actual, bins=10):
     actual_counts = np.histogram(actual, bins=breakpoints)[0]
     
     # 加平滑避免 log(0)
-    expected_pct = (expected_counts + 0.0001) / (len(expected) + 0.0001 * len(breakpoints))
-    actual_pct = (actual_counts + 0.0001) / (len(actual) + 0.0001 * len(breakpoints))
+    expected_pct = (expected_counts + 0.0001) / (sum(expected_counts) + 0.0001 * len(breakpoints))
+    actual_pct = (actual_counts + 0.0001) / (sum(actual_counts) + 0.0001 * len(breakpoints))
     
     psi = np.sum((actual_pct - expected_pct) * np.log(actual_pct / expected_pct))
     return psi
@@ -109,7 +109,7 @@ def check_distribution_shift(train_col, test_col, alpha=0.05):
 
 | 泄露类型 | 处理方式 |
 |---------|---------|
-| 直接高相关特征 | 删除该特征，记录到 feature_config.yaml `to_drop` |
+| 直接高相关特征 | 删除该特征，记录到 `lab/configs/feature_config.yaml` 的 `to_drop` |
 | 间接泄露特征 | 用 SHAP 分析确认，确认后删除 |
 | 时序前向泄露 | 重新构造特征，确保仅使用 t 及之前的信息 |
 | CV 泄露 | 用 Pipeline 包装预处理，确保 fit 仅在训练 fold |

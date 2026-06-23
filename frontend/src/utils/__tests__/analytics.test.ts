@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/constants/analytics', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/constants/analytics')>()
-  return { ...actual, ANALYTICS_ENABLED: true }
-})
-
 import { onAnalyticsClick, trackClick } from '@/utils/analytics'
 
 describe('trackClick', () => {

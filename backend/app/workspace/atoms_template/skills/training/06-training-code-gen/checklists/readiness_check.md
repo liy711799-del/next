@@ -53,7 +53,7 @@
 - [ ] 实验状态跟踪模板 `lab/experiments/experiment_log.csv` 已生成。
 
 ## 5. 训练代码清单报告 (Training Code Manifest)
-- [ ] `products/reports/training_code_manifest.md` 已生成并输出到 `products/reports/training_code_manifest.md`。
+- [ ] `products/reports/training_code_manifest.md` 已生成并输出到 `products/`。
 - [ ] 报告包含完整内容：代码包清单、配置文件清单、实验运行器、运行方式、可复现信息。
 - [ ] 代码包逐行列出（实验编号/FE组/模型/角色/代码包路径/配置路径）。
 - [ ] 配置文件逐行列出（实验编号/配置路径/随机种子/数据 SHA256）。

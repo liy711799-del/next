@@ -63,7 +63,27 @@
     "python_version": "${python_version}",
     "reproduction_command": "${reproduction_command}"
   },
-  "limitations": [
+  "intended_use": {
+    "primary_use_case": "${primary_use_case}",
+    "out_of_scope_use": [
+      "${out_of_scope_use_1}",
+      "${out_of_scope_use_2}"
+    ],
+    "user_group": "${user_group}"
+  },
+  "ethical_considerations": {
+    "bias_assessment": "${bias_assessment}",
+    "fairness_metrics": ${fairness_metrics_json},
+    "limitations": [
+      "${limitation_1}",
+      "${limitation_2}"
+    ],
+    "mitigation_strategies": [
+      "${mitigation_strategy_1}",
+      "${mitigation_strategy_2}"
+    ]
+  },
+  "legacy_limitations": [
     "${limitation_1}",
     "${limitation_2}",
     "${limitation_3}"

@@ -6,7 +6,6 @@ vi.mock('@/constants/errorReport', async (importOriginal) => {
     ...actual,
     ERROR_REPORT_ENDPOINT: 'http://test/api/errors/batch',
     ERROR_REPORT_CONSOLE: false,
-    ERROR_REPORT_ENABLED: true,
   }
 })
 

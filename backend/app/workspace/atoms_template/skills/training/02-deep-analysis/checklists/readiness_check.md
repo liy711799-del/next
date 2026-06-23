@@ -22,12 +22,6 @@
 - [ ] 与目标列相关性 Top-10 的特征已列出，包含 r 值、p-value、互信息值。
 - [ ] 三种方法结果不一致的特征对已标注，以互信息为准。
 - [ ] 特征-目标关系已按任务类型给出专项分析。
-- [ ] **可视化图表已生成**（4 张）：
-  - [ ] `lab/diagrams/01_correlation_heatmap_pearson.png`：Pearson 相关性热力图
-  - [ ] `lab/diagrams/01_correlation_heatmap_spearman.png`：Spearman 相关性热力图
-  - [ ] `lab/diagrams/01_mutual_info_bar.png`：互信息 Top-20 条形图
-  - [ ] `lab/diagrams/01_feature_target_scatter_top5.png`（回归）或 `01_feature_distribution_by_class_top5.png`（分类）：特征-目标关系图
-- [ ] `products/reports/correlation_report.md` 已引用所有图表路径。
 
 ## 3. 多变量模式与泄漏检测 (Multivariate Patterns & Leakage)
 - [ ] pattern_report.md 已生成。
@@ -37,13 +31,6 @@
 - [ ] 分布偏移检测：PSI 和 KS 检验已对 train/val/test 三集合执行，PSI > 0.25 的特征已标注。
 - [ ] 缺失机制判定（MCAR/MAR/MNAR）已完成。
 - [ ] 系统性缺失（某列缺失时另一列也高概率缺失）已识别。
-- [ ] **可视化图表已生成**（5 张）：
-  - [ ] `lab/diagrams/02_pca_scree.png`：PCA 碎石图
-  - [ ] `lab/diagrams/02_pca_2d_scatter.png`：PCA 2D 投影图
-  - [ ] `lab/diagrams/02_tsne_2d_scatter.png`：t-SNE/UMAP 2D 投影图
-  - [ ] `lab/diagrams/02_psi_distribution.png`：PSI 分布图
-  - [ ] `lab/diagrams/02_outlier_comparison.png`：离群值对比图
-- [ ] `products/reports/pattern_report.md` 已引用所有图表路径。
 
 ## 4. 基线模型与可学性评估 (Baseline & Learnability)
 - [ ] baseline_report.md 已生成。
@@ -54,10 +41,6 @@
 - [ ] 基线性能合理性已验证（回归 R² 接近 0，分类 Dummy 准确率等于最大类别占比）。
 - [ ] baseline_report 包含：预期性能范围、建模方向建议。
 - [ ] 基线配置（种子/策略）已固化，后续所有实验必须与同一基线对比。
-- [ ] **可视化图表已生成**（2 张）：
-  - [ ] `lab/diagrams/03_baseline_comparison_bar.png`：基线模型指标对比图
-  - [ ] `lab/diagrams/03_learnability_radar.png`：可学性雷达图
-- [ ] `products/reports/baseline_report.md` 已引用所有图表路径。
 
 ## 5. 跨 Workflow 一致性
 - [ ] correlation_report.md 中的特征数与 data_profile_report.md 中的列数一致。
@@ -78,7 +61,6 @@
 | 分布偏移 | 通过/需返工 | | High/Med/Low | |
 | 可学性评分 | 通过/需返工 | | High/Med/Low | |
 | 基线模型 | 通过/需返工 | | High | |
-| 可视化图表（共 11 张） | 齐全/缺失 | | High | |
 | 跨 Workflow 一致性 | 一致/不一致 | | High | |
 
 - [ ] 通过 (Ready to Submit)

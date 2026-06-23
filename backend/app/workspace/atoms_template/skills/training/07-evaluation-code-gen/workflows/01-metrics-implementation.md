@@ -197,11 +197,17 @@ def compute_time_series_metrics(
         direction_accuracy = float("nan")
     
     # 分步 RMSE（多步预测场景）
+    # 对每个预测步 h，将第 h 步的预测值与第 h 步的实际值对齐比较
     stepwise_rmse = {}
-    if horizon is not None and len(y_true) >= horizon:
-        for h in range(1, horizon + 1):
-            if h <= len(y_true):
-                stepwise_rmse[f"step_{h}_rmse"] = float(np.sqrt(np.mean((y_true[:len(y_true)-h+1] - y_pred[:len(y_pred)-h+1]) ** 2)))
+    if horizon is not None:
+        if y_true.ndim == 2 and y_true.shape[1] >= horizon:
+            # 多步预测格式：(n_samples, horizon)，按列对应每个预测步
+            for h in range(horizon):
+                stepwise_rmse[f"step_{h+1}_rmse"] = float(np.sqrt(np.mean((y_true[:, h] - y_pred[:, h]) ** 2)))
+        elif len(y_true) >= horizon:
+            # 展平长序列格式：跳过前 h 个时间步以对齐第 h 步预测与实际值
+            for h in range(1, horizon + 1):
+                stepwise_rmse[f"step_{h}_rmse"] = float(np.sqrt(np.mean((y_true[h:] - y_pred[h:]) ** 2)))
     
     base.update({
         "smape": float(smape),
@@ -213,9 +219,11 @@ def compute_time_series_metrics(
     return base
 ```
 
-### Step 3: 生成基线评估脚本
+### Step 3: 基线策略定义（内嵌到各 evaluate.py 中，不再生成独立文件）
 
-生成 `lab/scripts/baseline_eval.py`，为每个任务类型实现对应的简单基线模型：
+> **~~baseline_eval.py 已弃用~~**：基线计算逻辑直接内嵌到每个 evaluate.py 中（见 Step 7）。此处仅定义基线策略表，供各 evaluate.py 的 `compute_baseline_metrics()` 函数参考。
+
+各任务类型的基线策略：
 
 | 任务类型 | 基线策略 | 实现 | 预期表现 |
 |:---|:---|:---|:---|
@@ -233,7 +241,7 @@ def compute_time_series_metrics(
 **强制要求**：
 - 基线模型必须与当前模型使用相同的 train/val/test 切分（通过 config.json 中的 data_paths 加载）
 - 基线模型的评估指标必须与当前模型完全一致（调用同一 compute_*_metrics 函数）
-- 基线结果输出到 `lab/scripts/baseline_eval.py`，由实验运行器调用
+- ~~基线结果输出到 baseline_eval.py~~ → **基线计算逻辑内嵌到每个 evaluate.py 的 `compute_baseline_metrics()` 函数中**
 
 ### Step 4: 基线对比逻辑
 
@@ -347,12 +355,12 @@ def validate_interface(config: Dict) -> bool:
     errors = []
     
     # 1. 检查模型文件是否存在
-    model_path = config.get("model_path", "lab/experiments/best_model.pkl")
+    model_path = config.get("model_path", os.path.join(os.path.dirname(__file__), "best_model.pkl"))
     if not os.path.exists(model_path):
         errors.append(f"模型文件不存在: {model_path}")
     
     # 2. 检查特征 pipeline 是否存在
-    pipeline_path = config.get("pipeline_path", "lab/experiments/feature_pipeline.pkl")
+    pipeline_path = config.get("pipeline_path", os.path.join(os.path.dirname(__file__), "feature_pipeline.pkl"))
     if not os.path.exists(pipeline_path):
         errors.append(f"特征 Pipeline 文件不存在: {pipeline_path}")
     
@@ -379,7 +387,10 @@ def validate_interface(config: Dict) -> bool:
 
 ### Step 6: 生成 evaluate.py 文件
 
-为每个实验组生成完整的 `evaluate.py`，输出到 `lab/scripts/exp_{FE_ID}_{MODEL_ID}/evaluate.py`。
+
+为每个实验组生成完整的 `evaluate.py`，输出到 `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/evaluate.py`。
+
+> **目录命名规范**：与 Phase 6 保持一致，使用 `exp_l{N}_{变量值缩写}` 格式（详见 `05_experiment_planning/workflows/01-layered-strategy-design.md` Step 4）。例如：`exp_l1_xgb_e1/evaluate.py`、`exp_l2_e4/evaluate.py`、`exp_l3_2l64_w60_5/evaluate.py`。
 
 **脚本结构**：
 - 文件头：实验标识、FE 策略描述、模型名称、角色（基线/主力/探索）
@@ -391,28 +402,81 @@ def validate_interface(config: Dict) -> bool:
 - 接口验证函数
 - CLI 入口（argparse）
 
-### Step 7: 生成 baseline_eval.py
+### Step 7: 基线对比实现（自包含，不依赖外部 baseline_eval.py）
 
-生成全局共享的 `lab/scripts/baseline_eval.py`，包含所有任务类型的基线模型实现。
+> **自包含铁律**：基线指标的计算逻辑必须内嵌在每个 evaluate.py 中，或从同目录的 config.json 中读取预计算的基线值。禁止在运行时 `import baseline_eval` 或 `from baseline_eval import ...`。
+
+**实现方式**（二选一，生成时确定）：
+
+**方式 A（推荐）：内嵌基线计算逻辑**
+在 evaluate.py 中包含 `compute_baseline_metrics()` 函数，直接用 DummyClassifier/DummyRegressor 计算基线指标：
+```python
+def compute_baseline_metrics(X_train, y_train, X_val, y_val, task_type, seed=42):
+    """内嵌基线计算，不依赖外部文件"""
+    if task_type == "classification":
+        from sklearn.dummy import DummyClassifier
+        baseline = DummyClassifier(strategy="most_frequent", random_state=seed)
+    else:
+        from sklearn.dummy import DummyRegressor
+        baseline = DummyRegressor(strategy="mean")
+    baseline.fit(X_train, y_train)
+    y_pred = baseline.predict(X_val)
+    return compute_metrics(y_val, y_pred, task_type)
+```
+
+**方式 B：从 config.json 读取预计算基线值**
+config.json 中包含 `baseline_metrics` 字段（由 Phase 5 实验计划预填入）：
+```python
+baseline_metrics = config.get("baseline_metrics", {})
+```
+
+> **注意**：旧版设计中 `baseline_eval.py` 作为全局共享脚本已被弃用。打包时不再需要此文件。
+
+> **⚠️ 自包含性要求（强制执行）**
+>
+> **evaluate.py 是完全自包含的脚本**，所有指标计算函数、基线对比逻辑全部内嵌在 evaluate.py 中，或从**同目录**的工具文件 import（如 `from eval_utils import compute_metrics`）。**不 import 实验目录之外**的任何本地 .py 文件。
+>
+> 禁止的写法：
+> - ❌ `from baseline_eval import ...`（baseline_eval.py 在实验目录之外）
+> - ❌ `import sys; sys.path.append("lab/scripts")`（路径 hack）
+> - ❌ `exec(open("lab/scripts/...").read())`（动态执行外部文件）
+> - ❌ `json.load(open("lab/reports/architecture_spec.json"))`（读取外部 JSON）
+>
+> 允许的写法：
+> - ✅ `from sklearn.dummy import DummyClassifier`（第三方库 import）
+> - ✅ `import shap`（第三方库 import）
+> - ✅ `from eval_utils import compute_metrics`（同目录 .py 文件 import）
+> - ✅ `json.load(open(os.path.join(os.path.dirname(__file__), "config.json")))`（读取同目录 config）
+> - ✅ `joblib.load(os.path.join(os.path.dirname(__file__), "feature_pipeline.pkl"))`（读取同目录产物）
+>
+> **shap_analysis.py 同样自包含**：
+> - DL 模型的 explainer 选择逻辑直接根据 config.json 中的 `dl_model.architecture_type` 字段判断
+> - ❌ 禁止读取外部 `architecture_spec.json` 文件
+> - ✅ 从同目录 config.json 的 `dl_model.architecture_type` 获取架构类型
+
+因此，在 Phase 8 打包 package 时：
+- **必须打包**：evaluate.py、shap_analysis.py、uncertainty_analysis.py（每个实验目录内，自包含）
+- **不再打包**：baseline_eval.py（已弃用，基线逻辑内嵌到各 evaluate.py 中）
+- **不再打包**：experiment_runner.py（本地运行器，LaunchPad 环境使用 evaluate_runner.py 代替）
+
+**模型间统计比较**：
+在生成 evaluate.py 时，除计算原始指标外，还需包含模型间比较函数：
+- `compare_models(model_a_metrics, model_b_metrics, method="bootstrap")` → 返回 p-value 和显著性结论
+- 多模型场景使用 `compare_all_models(metrics_dict)` → 返回 pairwise 比较矩阵
+- 输出格式：`model_comparison.json`，包含每对模型的指标差异、CI、p-value、显著性标记
 
 ## 产出物
 
 | 文件 | 路径 | 类型 |
 |------|------|------|
-| 评估脚本（每个实验一个） | `lab/scripts/exp_{FE_ID}_{MODEL_ID}/evaluate.py` | lab |
-| 基线评估脚本（全局共享） | `lab/scripts/baseline_eval.py` | lab |
+| 评估脚本（每个实验一个） | `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/evaluate.py` | lab |
 
-## 闸门（确认后进入下一 Workflow）
+> **注意**：baseline_eval.py 已弃用，基线逻辑内嵌到各 evaluate.py 中。
 
-进入 `workflows/02-interpretability.md` 前，必须确认：
-
-- [ ] 实验矩阵已完整读取，所有实验组合（N_FE × N_MODELS）的评估需求已提取
-- [ ] 每个实验组的 evaluate.py 已生成，放在正确的代码包目录中
-- [ ] evaluate.py 覆盖了当前任务类型的所有必含指标（参考 Step 2 表格逐行核对）
-- [ ] 基线对比逻辑正确实现：相对提升公式区分"越大越好"/"越小越好"，基线为 0 时改用绝对提升
-- [ ] baseline_eval.py 已生成，包含当前任务类型的正确基线策略（参考 Step 3 表格）
-- [ ] 接口兼容性验证逻辑已嵌入 evaluate.py（模型加载、特征列名、目标列名、数据路径）
-- [ ] 每个 evaluate.py 支持 CLI 参数：`--model-path`、`--pipeline-path`、`--config`、`--output-dir`
-- [ ] 每个 evaluate.py 包含完整的 `run()` 入口函数，可独立运行
-- [ ] 确认记录已填写
-- [ ] 确认：未执行任何评估代码、未产出任何评估结果
+## 闸门确认 (Gate Check)
+- [ ] 每个实验的 `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/evaluate.py` 已生成（对照实验计划中的实验列表逐项确认）
+- [ ] 每个 evaluate.py 包含所有任务类型的指标函数（`compute_regression_metrics` / `compute_binary_classification_metrics` / `compute_time_series_metrics`），含完整类型注解和 docstring
+- [ ] 基线对比逻辑已内嵌（`compute_baseline_comparison` + `compute_baseline_metrics`），无 `import baseline_eval` 外部依赖
+- [ ] 接口验证函数 `validate_interface` 存在，覆盖模型文件、特征 pipeline、数据文件、config 完整性 4 项检查
+- [ ] 禁止硬编码分类阈值（`threshold` 参数化）、MAPE 自动切换 sMAPE、类别不平衡同时报告 macro + weighted
+- [ ] 可进入下一 Workflow

@@ -82,6 +82,11 @@ def run(inputs, params, outputs):
     primary_metric = pass_criteria.get("primary_metric", "r2")
     threshold = pass_criteria.get("threshold", 0.1)
     condition = pass_criteria.get("condition", "any_above")
+    # 兼容别名：any_experiment_above == any_above, best_experiment_above == best_above
+    if condition == "any_experiment_above":
+        condition = "any_above"
+    elif condition == "best_experiment_above":
+        condition = "best_above"
 
     log.info("决策闸门: metric=%s, threshold=%s, condition=%s", primary_metric, threshold, condition)
 
@@ -130,7 +135,13 @@ def run(inputs, params, outputs):
 
     # 4. 确定下一步动作
     action = _determine_action(passed, gate_config)
-    status = "pass" if passed else "fail_retry"
+    # 状态由 action 决定：proceed_to_next_layer → pass，retry → fail_retry，terminate → terminate
+    if action == "proceed_to_next_layer":
+        status = "pass"
+    elif action == "terminate":
+        status = "terminate"
+    else:
+        status = "fail_retry"
 
     log.info("状态: %s, 动作: %s", status, action)
 
@@ -155,6 +166,8 @@ def run(inputs, params, outputs):
                 "experiment_id": r.get("experiment_id", "unknown"),
                 "model_name": r.get("model_name", "unknown"),
                 "fe_strategy": r.get("fe_strategy", "unknown"),
+                "layer_id": r.get("layer_id"),
+                "layer_variables": r.get("layer_variables", {}),
                 primary_metric: r.get("val_metrics", {}).get(primary_metric, "N/A"),
             }
             for r in passed
@@ -162,6 +175,8 @@ def run(inputs, params, outputs):
         "failed_experiments": [
             {
                 "experiment_id": r.get("experiment_id", "unknown"),
+                "model_name": r.get("model_name", "unknown"),
+                "layer_id": r.get("layer_id"),
                 primary_metric: r.get("val_metrics", {}).get(primary_metric, "N/A"),
                 "error": r.get("error"),
             }
@@ -170,6 +185,9 @@ def run(inputs, params, outputs):
         "best_experiment": {
             "experiment_id": best_result.get("experiment_id", "unknown") if best_result else None,
             "model_name": best_result.get("model_name", "unknown") if best_result else None,
+            "fe_strategy": best_result.get("fe_strategy", "unknown") if best_result else None,
+            "layer_id": best_result.get("layer_id") if best_result else None,
+            "layer_variables": best_result.get("layer_variables", {}) if best_result else {},
             primary_metric: best_result.get("val_metrics", {}).get(primary_metric, "N/A") if best_result else "N/A",
         } if best_result else None,
         "action": action,

@@ -16,7 +16,7 @@
 
 | Workflow | 描述 | 强制产出物 |
 |----------|------|-----------|
-| 01-metrics-implementation | 评估指标实现与基线对比 | evaluate.py (每实验一个), baseline_eval.py |
+| 01-metrics-implementation | 评估指标实现与基线对比 | evaluate.py (每实验一个，内含基线对比逻辑) |
 | 02-interpretability | SHAP 可解释性分析代码生成 | shap_analysis.py (每实验一个) |
 | 03-uncertainty-visualization | 不确定性量化与可视化代码生成 | uncertainty_analysis.py (每实验一个) |
 
@@ -26,20 +26,19 @@
 
 | 产出物 | 路径 | 强制/可选 | 确认 |
 |--------|------|----------|------|
-| 评估脚本（每个实验一个） | `lab/scripts/exp_{FE_ID}_{MODEL_ID}/evaluate.py` | 强制 | [ ] |
-| 基线评估脚本（全局） | `lab/scripts/baseline_eval.py` | 强制 | [ ] |
+| 评估脚本（每个实验一个） | `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/evaluate.py` | 强制 | [ ] |
 
 ### Workflow 02 — SHAP 可解释性
 
 | 产出物 | 路径 | 强制/可选 | 确认 |
 |--------|------|----------|------|
-| SHAP 分析脚本（每个实验一个） | `lab/scripts/exp_{FE_ID}_{MODEL_ID}/shap_analysis.py` | 强制 | [ ] |
+| SHAP 分析脚本（每个实验一个） | `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/shap_analysis.py` | 强制 | [ ] |
 
 ### Workflow 03 — 不确定性量化
 
 | 产出物 | 路径 | 强制/可选 | 确认 |
 |--------|------|----------|------|
-| 不确定性分析脚本（每个实验一个） | `lab/scripts/exp_{FE_ID}_{MODEL_ID}/uncertainty_analysis.py` | 强制 | [ ] |
+| 不确定性分析脚本（每个实验一个） | `lab/scripts/exp_l{LAYER}_{FE_ID}_{MODEL_ID}/uncertainty_analysis.py` | 强制 | [ ] |
 
 ## 4. 分区声明
 

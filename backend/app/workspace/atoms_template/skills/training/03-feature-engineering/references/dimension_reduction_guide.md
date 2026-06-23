@@ -107,7 +107,7 @@ joblib.dump(svd_pipeline, 'lab/models/dim_reduction_pipeline.pkl')
 
 ## 3. UMAP（Uniform Manifold Approximation and Projection）
 
-**适用场景**：高维可视化（2D/3D）、非线性结构保留、聚类预处理。
+**适用场景**：非线性结构保留、聚类预处理。
 
 ### 原理
 
@@ -117,7 +117,7 @@ joblib.dump(svd_pipeline, 'lab/models/dim_reduction_pipeline.pkl')
 
 | 参数 | 推荐值 | 说明 |
 |---|---|---|
-| n_components | 2（可视化）/ 10-50（建模） | 根据用途选择 |
+| n_components | 10-50 | 根据用途选择 |
 | n_neighbors | 15 | 小值=局部结构，大值=全局结构 |
 | min_dist | 0.1 | 嵌入点最小距离，控制紧密度 |
 | metric | 'euclidean' | 距离度量（可选 'cosine', 'manhattan'） |
@@ -298,7 +298,7 @@ joblib.dump(kpca_pipeline, 'lab/models/dim_reduction_pipeline.pkl')
 |---|---|---|---|---|---|---|
 | **PCA** | 线性 | 否 | 已标准化数值 | 快 | 低 | 通用数值降维 |
 | **Truncated SVD** | 线性 | 否 | 稀疏矩阵 | 快 | 中 | 文本 TF-IDF |
-| **UMAP** | 非线性 | 否 | 已标准化数值 | 中 | 低 | 可视化/聚类预处理 |
+| **UMAP** | 非线性 | 否 | 已标准化数值 | 中 | 低 | 聚类预处理 |
 | **LDA** | 线性 | 是 | 已标准化 + 类别标签 | 快 | 中 | 分类任务 |
 | **NMF** | 线性 | 否 | 非负矩阵 | 中 | 中 | 图像/光谱/文本 |
 | **Kernel PCA** | 非线性 | 否 | 已标准化数值 | 慢 | 低 | 非线性流形 |
@@ -313,11 +313,9 @@ joblib.dump(kpca_pipeline, 'lab/models/dim_reduction_pipeline.pkl')
 │       ├── 是 → Truncated SVD（LSA）
 │       └── 否 → 是否是分类任务？
 │               ├── 是 → LDA（n_classes-1 维）
-│               └── 否 → 是否需要可视化？
-│                       ├── 是 → UMAP（2-3 维）
-│                       └── 否 → 数据是否非线性？
-│                               ├── 是 → Kernel PCA / UMAP
-│                               └── 否 → PCA（累计方差 ≥ 95%）
+│               └── 否 → 数据是否非线性？
+│                       ├── 是 → Kernel PCA / UMAP
+│                       └── 否 → PCA（累计方差 ≥ 95%）
 └── 否 → 不需要降维，跳过
 ```
 

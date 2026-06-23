@@ -88,15 +88,29 @@
 
 #### 2.2 Layer 2-4 决策闸门
 
-格式同上，但门槛可以逐层收紧：
+格式同上，但门槛可以逐层收紧（按任务类型区分）：
+
+**回归任务**：
 
 | 层 | 通过门槛 | 回退动作 |
 |----|---------|---------|
 | Layer 1 | R² > 0.1（宽松） | 检查目标定义/泄漏/时间对齐 |
-| Layer 2 | 最优配置 R² > 0.1 | 检查预处理参数，回退到 Layer 1 重试 |
-| Layer 3 | 最优配置 R² > 0.1 | 检查特征选择，回退到 Layer 2 重试 |
-| Layer 4 | 最优模型 R² > 0.1 | 检查模型架构，回退到 Layer 3 重试 |
+| Layer 2 | 最优配置 R² > 0.1 | 检查FE策略参数，回退到 Layer 1 重试 |
+| Layer 3 | 最优配置 R² > 0.1 | 检查模型架构，回退到 Layer 2 重试 |
+| Layer 4 | 最优配置 R² > 0.1 | 检查训练策略（损失/优化器/调度器），回退到 Layer 3 重试 |
 | Layer 5 | 最优配置 R² > 0.1（或比 Layer 4 提升 > 0.02） | 无回退，直接输出最优配置 |
+
+**分类任务**：
+
+| 层 | 通过门槛 | 回退动作 |
+|----|---------|---------|
+| Layer 1 | AUC > 0.55（宽松） | 检查目标定义/泄漏/类别平衡 |
+| Layer 2 | 最优配置 AUC > 0.55 | 检查FE策略参数，回退到 Layer 1 重试 |
+| Layer 3 | 最优配置 AUC > 0.55 | 检查模型架构，回退到 Layer 2 重试 |
+| Layer 4 | 最优配置 AUC > 0.55 | 检查训练策略（损失/优化器/调度器），回退到 Layer 3 重试 |
+| Layer 5 | 最优配置 AUC > 0.55（或比 Layer 4 提升 > 0.02） | 无回退，直接输出最优配置 |
+
+> **注意**：若可学性评分 < 40，门槛可酌情降低（回归 R² > 0.05 / 分类 AUC > 0.50），但需在决策记录中注明。
 
 #### 2.3 子层决策规则
 
@@ -145,7 +159,7 @@
 - 通过条件：任意模型 R² > 0.1
 - 回退：检查目标定义 → 泄漏检测 → 时间对齐 → 2 次重试后终止
 
-### Layer 2: 预处理配置确定
+### Layer 2: 特征工程策略确定
 - 通过条件：最优配置 R² > 0.1
 - 子层决策：差异 < 0.02 保留当前
 ...
@@ -158,16 +172,11 @@
 | 评估指标与决策闸门设计结果（中间产物） | 写入 `lab/planning/layered_strategy_draft.json` 的 `evaluation_metrics` 和 `decision_gates` 字段 | lab |
 | 评估指标摘要（人类可读） | 写入 `products/experiments/experiment_plan.md` 的"评估指标"和"层间决策闸门"章节 | products |
 
-## 闸门（确认后进入下一 Workflow）
-
-进入 `workflows/04-infrastructure-priority.md` 前，必须确认：
-
-- [ ] 评估指标按任务类型完整定义（主指标 + 辅指标 + metric_definitions）
-- [ ] 每个指标有明确的范围、最优值、基线值
-- [ ] 每层有明确的决策闸门（通过门槛 + 回退路径）
-- [ ] 回退路径包含具体检查项和重试选项
-- [ ] 子层有明确的决策规则（如"差异 < 0.02 保留当前"）
-- [ ] 基线对比方案已定义（相对提升/绝对提升/降低率公式）
-- [ ] baseline_metrics 已从 baseline_report.md 提取并写入
-- [ ] 评估指标摘要和决策闸门摘要已写入 experiment_plan.md
-- [ ] 确认记录已填写
+## 闸门确认 (Gate Check)
+- [ ] `lab/planning/layered_strategy_draft.json` 的 `evaluation_metrics` 和 `decision_gates` 字段已写入，`products/experiments/experiment_plan.md` 已写入评估指标和层间决策闸门章节
+- [ ] 评估指标已按任务类型定义（主指标+辅指标），每个指标含 range/best/baseline 定义，基线性能已从 baseline_report.md 提取
+- [ ] 每层（L1-L5）的决策闸门已定义：pass_criteria（含 primary_metric/threshold/condition）、fallback_action（含 check_items/retry_options/fallback_to_layer/terminate_condition）
+- [ ] 子层决策规则已定义（差异<0.02 保留当前配置）
+- [ ] 基线对比方案已定义（相对提升/绝对提升/降低率三种公式）
+- [ ] 可学性评分 < 40 时已酌情降低门槛并记录
+- [ ] 可进入下一 Workflow

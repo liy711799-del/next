@@ -6,7 +6,6 @@ vi.mock('@/constants/analytics', async (importOriginal) => {
     ...actual,
     ANALYTICS_ENDPOINT: 'http://test/api/analytics/clicks/batch',
     ANALYTICS_CONSOLE: false,
-    ANALYTICS_ENABLED: true,
   }
 })
 

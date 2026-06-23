@@ -57,8 +57,8 @@ ls lab/scripts/exp_l{N}_*/evaluate.py
 mkdir -p /tmp/packager_test/inputs /tmp/packager_test/outputs
 
 # mock metrics list（模拟 2 个训练 shard 的产物）
-echo '{"experiment_id":"exp_e1_xgb","val_metrics":{"r2":0.15}}' > /tmp/packager_test/inputs/metrics_1.json
-echo '{"experiment_id":"exp_e2_xgb","val_metrics":{"r2":0.05}}' > /tmp/packager_test/inputs/metrics_2.json
+echo '{"experiment_id":"exp_l1_e1_xgb","val_metrics":{"r2":0.15}}' > /tmp/packager_test/inputs/metrics_1.json
+echo '{"experiment_id":"exp_l1_e2_xgb","val_metrics":{"r2":0.05}}' > /tmp/packager_test/inputs/metrics_2.json
 
 # mock gate config
 echo '{"pass_criteria":{"primary_metric":"r2","threshold":0.1,"condition":"any_above"},"fallback_action":{"action":"retry","max_retries":2}}' > /tmp/packager_test/inputs/gate.json
@@ -237,8 +237,8 @@ done
 
 决策结果：
   • 状态: pass / fail_retry / terminate
-  • 通过实验: [exp_e1_xgb, exp_e2_rf]
-  • 最优实验: exp_e1_xgb (r2=0.23)
+  • 通过实验: [exp_l1_e1_xgb, exp_l1_e2_rf]
+  • 最优实验: exp_l1_e1_xgb (r2=0.23)
   • 下一步: 继续 Layer {N+1} / 重试 Layer {N} / 终止
 
 [若有 ✗ → 回到 SKILL.md §4 闭环继续迭代]

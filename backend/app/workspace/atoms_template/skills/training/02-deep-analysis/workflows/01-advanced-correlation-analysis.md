@@ -29,8 +29,10 @@
 ### Step 3: 非线性关系（互信息 Mutual Information）
 
 - 计算各特征与 Y 的互信息（MI）
-- MI 排名 Top-20 特征列表
-- 标记 MI 高但 Pearson/Spearman 低的特征（纯非线性关系）
+- **使用归一化互信息（NMI）进行跨特征排名**：`NMI(X,Y) = 2 × MI(X,Y) / (H(X) + H(Y))`，其中 H(X)、H(Y) 为各自的信息熵
+- 注意：原始 MI 偏向高基数特征（cardinality bias），NMI 归一化后可消除此偏差，实现公平的跨特征比较
+- NMI 排名 Top-20 特征列表
+- 标记 NMI 高但 Pearson/Spearman 低的特征（纯非线性关系）
 
 ### Step 4: 特征-目标关系专项分析
 
@@ -86,16 +88,11 @@
 
 - `products/reports/correlation_report.md`：相关性分析报告
 - `lab/scripts/correlation_analysis.py`：相关性分析脚本（可独立运行）
-- `lab/diagrams/01_correlation_heatmap_pearson.png`：Pearson 相关性热力图
-- `lab/diagrams/01_correlation_heatmap_spearman.png`：Spearman 相关性热力图
-- `lab/diagrams/01_mutual_info_bar.png`：互信息 Top-20 条形图
-- `lab/diagrams/01_feature_target_scatter_top5.png`（回归）或 `lab/diagrams/01_feature_distribution_by_class_top5.png`（分类）：特征-目标关系图
 
-## 闸门（确认后进入下一 Workflow）
-
-在进入 `workflows/02-multivariate-patterns.md` 前，必须确认：
-- **强制产出物是否齐全**：`correlation_report.md`、`correlation_analysis.py`、所有可视化图已生成
-- 三种相关性方法（Pearson/Spearman/MI）结果完整
-- 高相关特征对已逐一列出并有保留建议
-- 特征-目标关系已按任务类型给出专项分析
-- 确认记录已追加到 `correlation_report.md` 末尾
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/correlation_report.md` 已生成，三种相关性方法（Pearson/Spearman/NMI）结果完整
+- [ ] `lab/scripts/correlation_analysis.py` 已生成，可独立运行
+- [ ] 高相关特征对（|r| > 0.8）已逐一列出并给出保留建议
+- [ ] 特征-目标关系已按任务类型给出专项分析
+- [ ] 时序数据（若适用）：ACF/PACF/CCF 结果已包含
+- [ ] 可进入下一 Workflow

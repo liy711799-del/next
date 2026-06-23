@@ -86,17 +86,7 @@
 |---------|-----------|-----------|------|
 | ${SAMPLE1} | 2/3 | ${VALUES1} | ${NOTE1} |
 
-## 6. 可视化图表
-
-| 图表名称 | 文件路径 | 说明 |
-|---------|---------|------|
-| PCA 碎石图 | `lab/diagrams/02_pca_scree.png` | 各主成分的解释方差比及累积方差，标注肘点 |
-| PCA 2D 投影图 | `lab/diagrams/02_pca_2d_scatter.png` | 按 Y 着色的 PC1 vs PC2 散点图，观察分离度 |
-| t-SNE/UMAP 2D 投影图 | `lab/diagrams/02_tsne_2d_scatter.png` | 高维结构的 2D 非线性投影 |
-| PSI 分布图 | `lab/diagrams/02_psi_distribution.png` | 各特征的 PSI 值分布，标注漂移级别阈值 |
-| 离群值对比图 | `lab/diagrams/02_outlier_comparison.png` | 离群样本 vs 正常样本的关键特征值分布对比 |
-
-## 7. 确认记录
+## 6. 确认记录
 
 | 日期 | 确认人 | 结论 | 备注 |
 |------|--------|------|------|

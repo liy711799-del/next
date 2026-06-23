@@ -111,7 +111,7 @@ def run(inputs, params, outputs):
 
     log.info("训练完成 [%s] %s", exp_id, elapsed_info)
 
-    # 7. 收集产物
+    # 7. 收集产物（优先从 metrics.json 的 artifact_paths 读取路径，不再用 glob 猜）
     # 7.1 metrics.json
     metrics_path = save_dir / "metrics.json"
     if not metrics_path.exists():
@@ -121,28 +121,50 @@ def run(inputs, params, outputs):
     p_metrics = outputs.write_json("metrics.json", metrics_data)
     log.info("metrics.json 已写入 LaunchPad outputs")
 
-    # 7.2 模型文件（.pkl 或 .pth）
-    model_files = list(save_dir.glob("best_model.*"))
+    # 从 metrics.json 的 artifact_paths 获取产物路径（标准化契约）
+    artifact_paths = metrics_data.get("artifact_paths", {})
+
+    # 7.2 模型文件（优先从 artifact_paths 获取，fallback 到 glob）
     checkpoint_ref = ""
-    if model_files:
-        model_file = model_files[0]
+    model_path_str = artifact_paths.get("model_checkpoint", "")
+    model_file = Path(model_path_str) if model_path_str else None
+    if model_file and model_file.exists():
         model_dest = save_dir / "model_checkpoint" / model_file.name
         model_dest.parent.mkdir(parents=True, exist_ok=True)
         model_dest.write_bytes(model_file.read_bytes())
         checkpoint_ref = str(model_dest)
-        log.info("模型文件已复制: %s (%.1f MB)", model_file.name, model_file.stat().st_size / 1024 / 1024)
+        log.info("模型文件已复制 (from artifact_paths): %s (%.1f MB)", model_file.name, model_file.stat().st_size / 1024 / 1024)
     else:
-        log.warning("未找到模型文件 best_model.*")
+        # fallback: glob 匹配（兼容旧版 train.py 没有 artifact_paths 的情况）
+        model_files = list(save_dir.glob("best_model.*"))
+        if model_files:
+            model_file = model_files[0]
+            model_dest = save_dir / "model_checkpoint" / model_file.name
+            model_dest.parent.mkdir(parents=True, exist_ok=True)
+            model_dest.write_bytes(model_file.read_bytes())
+            checkpoint_ref = str(model_dest)
+            log.info("模型文件已复制 (from glob): %s (%.1f MB)", model_file.name, model_file.stat().st_size / 1024 / 1024)
+        else:
+            log.warning("未找到模型文件（artifact_paths 和 glob 均无结果）")
 
-    # 7.3 特征 pipeline
+    # 7.3 特征 pipeline（优先从 artifact_paths 获取，fallback 到 glob）
     pipeline_ref = ""
-    pipeline_files = list(save_dir.glob("feature_pipeline.pkl"))
-    if pipeline_files:
-        pipeline_file = pipeline_files[0]
+    pipeline_path_str = artifact_paths.get("feature_pipeline", "")
+    pipeline_file = Path(pipeline_path_str) if pipeline_path_str else None
+    if pipeline_file and pipeline_file.exists():
         pipeline_info = {"path": str(pipeline_file), "type": "joblib"}
         p_pipeline = outputs.write_json("feature_pipeline.pkl", pipeline_info)
         pipeline_ref = str(p_pipeline)
-        log.info("特征 pipeline 已记录: %s", pipeline_file.name)
+        log.info("特征 pipeline 已记录 (from artifact_paths): %s", pipeline_file.name)
+    else:
+        # fallback
+        pipeline_files = list(save_dir.glob("feature_pipeline.pkl"))
+        if pipeline_files:
+            pipeline_file = pipeline_files[0]
+            pipeline_info = {"path": str(pipeline_file), "type": "joblib"}
+            p_pipeline = outputs.write_json("feature_pipeline.pkl", pipeline_info)
+            pipeline_ref = str(p_pipeline)
+            log.info("特征 pipeline 已记录 (from glob): %s", pipeline_file.name)
 
     # 7.4 训练日志
     log_file = save_dir / "train.log"

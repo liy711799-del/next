@@ -45,18 +45,18 @@
 计算 0-100 综合评分：
 
 ```
-learnability_score = w1 * data_completeness + w2 * signal_strength +
-                     w3 * class_balance + w4 * sample_sufficiency +
-                     w5 * distribution_stability
+learnability_score = w1 * signal_strength + w2 * distribution_stability +
+                     w3 * label_quality + w4 * sample_sufficiency +
+                     w5 * feature_coverage
 ```
 
 | 分项 | 权重 | 计算方法 | 分数范围 |
 |------|------|---------|---------|
-| 数据完整性 | 0.20 | (1 - 整体缺失率) × 100 | 0-100 |
 | 信号强度 | 0.25 | Top-5 特征与 Y 的平均 |r| × 100 | 0-100 |
-| 类别平衡 | 0.15 | 1 / (1 + IR/10) × 100（IR=不平衡比） | 0-100 |
-| 样本充足性 | 0.20 | min(N/1000, 1) × 100 | 0-100 |
 | 分布稳定性 | 0.20 | (1 - PSI_mean/0.5) × 100 | 0-100 |
+| 标签质量 | 0.20 | (1 - Y列缺失率) × (1/(1+IR/10)) × 100（IR=不平衡比） | 0-100 |
+| 样本充足度 | 0.20 | min(N / (D × 10), 1) × 100（N=样本数, D=特征数） | 0-100 |
+| 特征覆盖度 | 0.15 | min(N_features / 10, 1) × PCA_explained_var_ratio × 100 | 0-100 |
 
 **评分分级**：
 - 80-100：高可学性，预期良好模型表现
@@ -93,20 +93,11 @@ learnability_score = w1 * data_completeness + w2 * signal_strength +
 
 - `products/reports/baseline_report.md`：基线模型定义与可学性评估报告
 - `lab/scripts/baseline_models.py`：基线模型训练脚本（可独立运行）
-- `lab/diagrams/03_baseline_comparison_bar.png`：基线模型指标对比图
-- `lab/diagrams/03_learnability_radar.png`：可学性雷达图
 
-## 闸门（确认，本 Skill 最后一步）
-
-在完成本 workflow 后，本 skill 所有 workflow 结束。必须确认：
-- **强制产出物是否齐全**：`baseline_report.md`、`baseline_models.py`、可视化图已生成
-- 所有基线模型已训练并评估，指标完整
-- 可学性评分已计算，5 个分项分数已列出
-- 性能差距分析已完成，差距来源已推测
-- 确认记录已追加到 `baseline_report.md` 末尾
-
-**本 Skill 完成的最终标志**：
-- [ ] Workflow 01: `correlation_report.md` ✓
-- [ ] Workflow 02: `pattern_report.md` ✓
-- [ ] Workflow 03: `baseline_report.md` ✓
-- [ ] 所有确认记录已填写
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/baseline_report.md` 已生成，所有基线模型指标完整列出
+- [ ] `lab/scripts/baseline_models.py` 已生成，可独立运行
+- [ ] 可学性评分已计算，含 5 个分项分数（信号强度/分布稳定性/标签质量/样本充足度/特征覆盖度）
+- [ ] 性能差距分析已列出，含差距来源推测
+- [ ] 后续建模方向建议已给出
+- [ ] 可进入下一 Workflow

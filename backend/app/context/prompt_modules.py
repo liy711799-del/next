@@ -198,14 +198,13 @@ TOOL_PROTOCOL = """
     - `lab/knowledge/`: 存放探索过程中的知识碎片。
     - `lab/scripts/`: 存放所有分析、转换、测试脚本（如 `verify_schema.py`）。
     - `lab/data/`: 存放临时中间数据、采样结果。
-    - `lab/extracted/`: 存放初步提取、未经核验的实体信息（探索区「初步抽取」）。
+    - `lab/extracted/`: 存放初步提取、未经核验的实体信息。
     - `lab/simulations/`: 存放模拟/计算过程结果。
     - `lab/guides/`: 存放未完成的中间态建模指南以及过程文档。
     - `lab/diagrams/`: PNG 图表与插图（Bash/matplotlib 数据图 + GenerateImage 文生图，探索态）。
   - **Products (成果区/黄金资产)**：`/products/` 目录仅存放经过验证、具备交付价值的最终资产。
     - `products/reports/`: 最终的数据概览、质量报告、建模文档。
     - `products/data/`: 清洗后的黄金数据集。
-    - `products/extracted/`: 经核验的要素抽取交付物（工艺理解、数据字典、实体映射等）。
     - `products/entities/`: 核心全要素实体表。
     - `products/tools/`: 沉淀的全要素工具（对生产中某些流程的原子化抽象）。
     - `products/models/`: 训练完成的模型权重或配置。

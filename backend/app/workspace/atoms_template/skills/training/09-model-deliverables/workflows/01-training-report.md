@@ -6,7 +6,7 @@
 ## 前置依赖
 
 - `lab/experiments/exp_best/`（最优实验目录：含 metrics.json、模型权重、train.log）
-- `lab/experiments/exp_best/eval/`（评估结果：test_metrics.json、SHAP 图表、不确定性分析）
+- `lab/experiments/exp_best/eval/`（评估结果：test_metrics.json、不确定性分析）
 - `lab/experiments/experiment_log.csv`（后端实验执行日志）
 - `products/experiments/experiment_plan.json`（Phase 5 实验计划）
 - `products/reports/fe_report.md`（Phase 3 特征工程报告）
@@ -51,7 +51,7 @@
 | 目标列 | ${target_column} | Y 列名 |
 | 随机种子 | ${seed} | 全局随机种子（来自 data_split_plan.md） |
 | 创建时间 | ${created_at} | ISO 8601 时间戳 |
-| 最优实验 | ${best_exp_id} | exp_{FE}_{MODEL} 标识 |
+| 最优实验 | ${best_exp_id} | exp_l{LAYER}_{FE}_{MODEL} 标识 |
 
 #### 2.2 数据概况
 
@@ -81,7 +81,6 @@
 #### 2.5 训练过程
 
 从 `exp_best/train.log` 提取：
-- Loss 曲线图引用（`lab/experiments/exp_best/figures/training_loss.png`）
 - 关键训练事件表：
 
 | Epoch | 事件 | Train Loss | Val Loss | 说明 |
@@ -148,16 +147,10 @@
 | 产出物 | 路径 | 类型 |
 |:---|:---|:---|
 | 训练报告 | `products/reports/training_report.md` | products |
-| Loss 曲线图 | `lab/experiments/exp_best/figures/training_loss.png` | lab（嵌入报告） |
-| 验证指标图 | `lab/experiments/exp_best/figures/val_metrics.png` | lab（嵌入报告） |
 
-## 闸门（确认后进入下一 Workflow）
-
-在进入 `workflows/02-test-report.md` 前，必须确认本 workflow 产出无误并追加"确认记录"（日期/确认人/结论/疑点与后续动作）。最少确认：
-
-- **强制产出物是否齐全**：training_report.md 已生成且内容完整。
-- 报告覆盖所有必填章节：基本信息、数据概况、预处理摘要、模型配置、训练过程、验证集表现、实验路径回顾（Phase 1→7 完整链路）、关键发现、风险与限制、复现信息。
-- Loss 曲线图已嵌入报告或引用路径正确。
-- 实验路径回顾完整：Phase 1-7 各阶段总结已包含，指标变化趋势清晰。
-- 质量自检达标（达到"Good"级别）：训练过程描述包含 early stopping 细节、train/val gap 分析；关键发现是数值驱动的具体结论。
-- 数据 SHA256 与 experiment_plan.json 中的值一致。
+## 闸门确认 (Gate Check)
+- [ ] `products/reports/training_report.md` 已生成，10 个章节完整（基本信息 / 数据概况 / 预处理摘要 / 模型配置 / 训练过程 / 验证集表现 / 实验路径回顾 / 关键发现 / 风险与限制 / 复现信息）
+- [ ] 数据收集检查表 8 项全部齐全（exp_best/metrics.json / train.log / test_metrics.json / experiment_plan.json / fe_report.md / model_selection_report.md / data_profile_report.md / baseline_report.md）
+- [ ] 质量达到 Good 级别：训练过程包含 early stopping 细节和 gap 分析，实验路径回顾覆盖 Phase 1-7 完整链路，关键发现为数值驱动的 Top-3 结论
+- [ ] 每个章节有具体数值支持（非模糊描述），超参数完整无遗漏，复现命令可直接执行
+- [ ] 可进入下一 Workflow

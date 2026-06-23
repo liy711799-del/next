@@ -10,7 +10,7 @@
 - `lab/experiments/exp_best/` 目录（最优实验目录：含模型权重、config.json、feature_pipeline.pkl）
 - `lab/experiments/exp_best/eval/test_metrics.json`（测试集评估结果）
 - `lab/experiments/exp_best/eval/baseline_metrics.json`（基线评估结果）
-- `lab/scripts/exp_{FE}_{MODEL}/`（最优实验代码包目录）
+- `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/`（最优实验代码包目录）
 
 ## 2. 详细步骤
 
@@ -67,14 +67,14 @@
 
 **code_sha256 计算**：
 对最优实验代码包中以下 4 个文件分别计算 SHA256：
-- `lab/scripts/exp_{FE}_{MODEL}/train.py`
-- `lab/scripts/exp_{FE}_{MODEL}/evaluate.py`
-- `lab/scripts/exp_{FE}_{MODEL}/shap_analysis.py`
-- `lab/scripts/exp_{FE}_{MODEL}/uncertainty_analysis.py`
+- `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/train.py`
+- `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/evaluate.py`
+- `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/shap_analysis.py`
+- `lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/uncertainty_analysis.py`
 
 **reproduction_command 格式**：
 ```bash
-python lab/scripts/exp_{FE}_{MODEL}/train.py --config lab/scripts/exp_{FE}_{MODEL}/config.json --seed 42
+python lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/train.py --config lab/scripts/exp_l{LAYER}_{FE}_{MODEL}/config.json --seed 42
 ```
 
 ### Step 2: limitations 描述
@@ -129,13 +129,13 @@ python lab/scripts/exp_{FE}_{MODEL}/train.py --config lab/scripts/exp_{FE}_{MODE
 | 完整配置 | `products/models/model_v1/config.json` | products |
 | 推理脚本 | `products/models/model_v1/inference.py` | products |
 
-## 闸门（确认后进入下一 Workflow）
-
-在进入 `workflows/04-deliverables-assembly.md` 前，必须确认本 workflow 产出无误并追加"确认记录"（日期/确认人/结论/疑点与后续动作）。最少确认：
-
-- **强制产出物是否齐全**：model_card.json、model weights、feature_pipeline.pkl、config.json、inference.py 都已生成到 `products/models/model_v1/`。
-- model_card.json 五大区块无遗漏：data（SHA256/n_samples/n_features/split）、preprocessing、model（架构/超参/框架/种子）、performance（val/test/baseline）、reproducibility（seed/data_sha256/code_sha256/python_version/reproduction_command）。
-- code_sha256 已计算最优实验代码包中 4 个 .py 文件（train.py + evaluate.py + shap_analysis.py + uncertainty_analysis.py）。
-- limitations 字段已填写，至少 2 条局限性描述，具体且诚实（非"模型可能在某些情况下表现不佳"这类模糊描述）。
-- reproduction_command 可直接复制运行，格式为 `python lab/scripts/exp_{FE}_{MODEL}/train.py --config lab/scripts/exp_{FE}_{MODEL}/config.json --seed {seed}`。
-- 数据 SHA256 与原始数据文件计算结果一致，代码 SHA256 与最优实验代码包中 4 个 .py 文件计算结果一致。
+## 闸门确认 (Gate Check)
+- [ ] `products/models/model_v1/model_card.json` 已生成，五大区块完整：data（来源/SHA256/样本数/特征数/切分）、preprocessing（缺失值/离群值/标准化/管道文件名）、model（架构/超参/训练配置/框架/种子）、performance（验证集/测试集/基线指标）、reproducibility（种子/数据 SHA256/代码 SHA256/Python 版本/复现命令）
+- [ ] `products/models/model_v1/model.{pkl,pth}` 模型权重已复制，可加载
+- [ ] `products/models/model_v1/feature_pipeline.pkl` 已复制，可加载
+- [ ] `products/models/model_v1/config.json` 已复制，含完整超参和随机种子
+- [ ] `products/models/model_v1/inference.py` 已生成，可独立运行
+- [ ] limitations 描述 >= 2 条（覆盖数据范围/外推能力/特定场景/计算资源/数据依赖/不确定性中至少 2 类）
+- [ ] reproduction_command 格式验证通过（含 python + 脚本路径 + --config + --seed），config 路径指向的文件存在
+- [ ] 代码 SHA256 已对 4 个文件（train.py / evaluate.py / shap_analysis.py / uncertainty_analysis.py）分别计算并填入
+- [ ] 可进入下一 Workflow

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { applyTurnEvent } from '@/utils/TurnAssembler'
+import { applyTurnEvent, createInternalTurnEventFilter } from '@/utils/TurnAssembler'
 import type { ChatMessage, StreamEnvelope } from '@/types/chat'
 
 const TURN = 'turn_asst_1'
@@ -114,5 +114,36 @@ describe('applyTurnEvent provisional tool streaming', () => {
     const tc = (msgs[0].blocks?.[0] as { type: 'tool'; toolCall: { status: string; approval_id?: string } }).toolCall
     expect(tc.status).toBe('approval_required')
     expect(tc.approval_id).toBe('appr_1')
+  })
+})
+
+describe('orchestration internal turn filtering', () => {
+  it('hides the internal user turn, anchored assistant, and its later events', () => {
+    const shouldIgnore = createInternalTurnEventFilter()
+
+    expect(shouldIgnore(env('turn_started', {
+      turn_id: 'turn_internal_user',
+      role: 'user',
+      turn_kind: 'orchestration_input',
+    }))).toBe(true)
+    expect(shouldIgnore(env('turn_started', {
+      turn_id: 'turn_internal_assistant',
+      role: 'assistant',
+      anchor_turn_id: 'turn_internal_user',
+      turn_kind: 'orchestration_response',
+    }))).toBe(true)
+    expect(shouldIgnore(env('part_added', {
+      turn_id: 'turn_internal_assistant',
+      type: 'tool_call',
+    }))).toBe(true)
+    expect(shouldIgnore(env('tool_call_output', {
+      message_id: 'turn_internal_assistant',
+      tool_call_id: 'tc_internal',
+    }))).toBe(true)
+    expect(shouldIgnore(env('turn_started', {
+      turn_id: 'turn_visible',
+      role: 'user',
+      turn_kind: 'user_input',
+    }))).toBe(false)
   })
 })

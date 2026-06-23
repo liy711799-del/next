@@ -119,16 +119,9 @@
 | 过拟合风险 | 低 | 中 | 高 | 中 | 低 | e5 降维后风险最低 |
 | 适用场景 | 树模型 | 大多数模型 | 线性/距离模型 | ${MODALITY_TYPE} | 超高维数据 | - |
 
-## 4. 可视化图表
+## 4. 代码使用说明
 
-| 图表名称 | 文件路径 | 说明 |
-|---------|---------|------|
-| 策略对比图 | `lab/diagrams/03_strategy_comparison.png` | 5 个环节的策略差异雷达图（5 组对比） |
-| 预期特征数变化图 | `lab/diagrams/03_feature_count_comparison.png` | 从原始到最终各环节特征数变化堆叠图（5 组） |
-
-## 5. 代码使用说明
-
-### 5.1 文件位置
+### 4.1 文件位置
 
 | 实验组 | 代码文件 | 说明 | 触发条件 |
 |--------|---------|------|---------|
@@ -138,7 +131,7 @@
 | e4（模态特化） | `lab/scripts/fe_e4.py` | 按数据模态定制 | 非表格模态时执行 |
 | e5（降维特化） | `lab/scripts/fe_e5.py` | 重降维特化 | p > 500 或 N/p < 5 时执行 |
 
-### 5.2 运行方式
+### 4.2 运行方式
 
 ```bash
 # 基础实验组（e1-e3）：始终执行
@@ -153,7 +146,7 @@ python lab/scripts/fe_e4.py --data-dir products/data --output-dir lab/data/fe_e4
 python lab/scripts/fe_e5.py --data-dir products/data --output-dir lab/data/fe_e5 --seed 42
 ```
 
-### 5.3 输出文件
+### 4.3 输出文件
 
 每组实验运行后输出：
 - `{output_dir}/fe_e{N}_train.csv`：处理后的训练数据
@@ -163,7 +156,7 @@ python lab/scripts/fe_e5.py --data-dir products/data --output-dir lab/data/fe_e5
 - `{output_dir}/fe_e{N}_pipeline.pkl`：完整特征工程 pipeline
 - `{output_dir}/fe_e{N}_log.txt`：运行日志
 
-### 5.4 代码质量验证
+### 4.4 代码质量验证
 
 | 检查项 | e1 | e2 | e3 | e4 | e5 |
 |--------|----|----|----|----|----|
@@ -174,7 +167,7 @@ python lab/scripts/fe_e5.py --data-dir products/data --output-dir lab/data/fe_e5
 | Pipeline 使用 | ${E1_PIPE} | ${E2_PIPE} | ${E3_PIPE} | ${E4_PIPE} | ${E5_PIPE} |
 | fit/transform 分离 | ${E1_FIT} | ${E2_FIT} | ${E3_FIT} | ${E4_FIT} | ${E5_FIT} |
 
-## 6. 确认记录
+## 5. 确认记录
 
 | 日期 | 确认人 | 结论 | 备注 |
 |------|--------|------|------|
