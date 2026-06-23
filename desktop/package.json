@@ -1,0 +1,61 @@
+{
+  "name": "atoms-desktop",
+  "version": "0.1.0",
+  "description": "ATOMS Desktop — one-click AI modeling platform",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "tsc && electron dist/main.js",
+    "build": "tsc",
+    "dist:mac": "npm run build && electron-builder --mac --arm64",
+    "dist:win": "npm run build && electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.0.0",
+    "typescript": "^5.4.0",
+    "@types/node": "^20.0.0"
+  },
+  "build": {
+    "appId": "com.atoms.desktop",
+    "productName": "ATOMS",
+    "afterPack": "build/afterPack.js",
+    "directories": {
+      "buildResources": "build-assets",
+      "output": "dist-electron"
+    },
+    "files": [
+      "dist/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/backend",
+        "to": "backend",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "resources/venv",
+        "to": "venv",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "resources/frontend",
+        "to": "frontend",
+        "filter": ["**/*"]
+      }
+    ],
+    "mac": {
+      "target": [{"target": "dmg", "arch": ["arm64"]}],
+      "category": "public.app-category.productivity",
+      "darkModeSupport": true,
+      "icon": "build-assets/icon.icns"
+    },
+    "win": {
+      "target": [{"target": "nsis", "arch": ["x64"]}],
+      "icon": "build-assets/logo.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

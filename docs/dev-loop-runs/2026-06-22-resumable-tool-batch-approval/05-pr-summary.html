@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Resumable Tool-Batch Approval</title>
+<style>
+  body { font: 16px/1.55 system-ui, sans-serif; max-width: 900px; margin: 48px auto; color: #172033; }
+  h1 { margin-bottom: 4px; } code { background: #eef2f7; padding: 2px 5px; border-radius: 4px; }
+  .ok { color: #087443; font-weight: 700; } .note { color: #5d6573; }
+</style>
+<h1>审批后可续执行的工具批次</h1>
+<p class="ok">验收：PASS_WITH_NOTES</p>
+<h2>解决的问题</h2>
+<p>一个模型响应发出多个 <code>WriteFile</code> 时，首个写入经审批后，运行器此前会直接再次请求模型，导致模型因不完整工具上下文而重复写入首个配置文件。</p>
+<h2>改动</h2>
+<ul>
+  <li>从持久化的 <code>parts</code> 中恢复同一批次的下一条未完成调用。</li>
+  <li>剩余调用完成前不请求模型；再次需要审批时仅挂起当前调用。</li>
+  <li>未开始调用显示为 queued，执行前才显示为 running。</li>
+</ul>
+<h2>验证</h2>
+<p><code>22 passed</code>：覆盖续执行顺序、多个残留 batch、待审批阻塞、审批 API、批处理、执行日志和编排逻辑。Python 编译检查也已通过。</p>
+<h2>残余风险</h2>
+<p class="note">未回放原始线上运行；并且多进程运行器之间的协调仍沿用现有架构。</p>
+</html>
