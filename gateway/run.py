@@ -1,0 +1,20 @@
+"""
+Gateway production entrypoint.
+
+Run with: python run.py
+Or in Docker: CMD ["python", "run.py"]
+"""
+import uvicorn
+
+from app.config import Settings
+
+if __name__ == "__main__":
+    settings = Settings()
+    
+    uvicorn.run(
+        "app.main:app",
+        host="0.0.0.0",
+        port=8080,
+        log_level="info",
+        access_log=True,
+    )

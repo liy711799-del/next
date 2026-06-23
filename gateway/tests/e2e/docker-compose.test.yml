@@ -1,0 +1,30 @@
+version: '3.8'
+
+# Test environment with short timeouts for fast testing
+services:
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - DEPLOYMENT_MODE=docker
+      - DOCKER_NETWORK=atoms-test-network
+      - AGENT_IMAGE=atoms-test-agent:latest
+      - DATA_ROOT=/tmp/atoms-test-data
+      # Short timeouts for testing
+      - IDLE_TIMEOUT=10
+      - COOLING_PERIOD=5
+      - GC_INTERVAL=5
+      - GRACEFUL_SHUTDOWN_TIMEOUT=2.0
+      - POD_MEMORY_LIMIT=512m
+      - POD_CPU_LIMIT=0.5
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - atoms-test-network
+
+networks:
+  atoms-test-network:
+    driver: bridge

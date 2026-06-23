@@ -1,0 +1,32 @@
+# Backend / Base build context = next-legacy 的上级目录（docker-compose backend context: ..）
+# 白名单：只声明构建需要的路径
+#
+# backend/Dockerfile COPY:
+#   next-legacy/backend/
+# Dockerfile.base 额外 COPY:
+#   next-legacy/pyproject.toml
+#   next-legacy/docker/wheels/
+#   Atoms-next/agent-tools/
+
+*
+!next-legacy/
+next-legacy/*
+!next-legacy/backend/
+!next-legacy/pyproject.toml
+!next-legacy/docker/
+
+!Atoms-next/
+Atoms-next/*
+!Atoms-next/agent-tools/
+
+# 构建产物（白名单目录内仍排除）
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.venv
+**/node_modules
+**/dist
+**/build
+**/*.egg-info

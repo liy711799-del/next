@@ -1,0 +1,50 @@
+# Gateway with complete Pod isolation architecture
+version: '3.8'
+
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - APP_ENV=dev
+      - DEPLOYMENT_MODE=docker
+      - DOCKER_NETWORK=atoms-network
+      - AGENT_IMAGE=atoms-backend:latest
+      - DATA_ROOT=/app/data
+      - ATOMS_DATA_ROOT=/app/data
+      - JWT_SECRET=${JWT_SECRET:-dev-insecure-change-me}
+      - POD_MEMORY_LIMIT=4g
+      - POD_CPU_LIMIT=2
+      - IDLE_TIMEOUT=600
+      - COOLING_PERIOD=30
+      - GC_INTERVAL=60
+      - MAX_PODS=100
+      - CORS_ORIGINS=http://localhost:3000
+      - LLM_PROFILES_JSON=${LLM_PROFILES_JSON:-[]}
+      - LLM_DEFAULT_PROFILE_ID=${LLM_DEFAULT_PROFILE_ID:-}
+      - LLM_PROFILES_JSON_CLOUD=${LLM_PROFILES_JSON_CLOUD:-[]}
+      - LLM_PROFILES_JSON_LOCAL=${LLM_PROFILES_JSON_LOCAL:-[]}
+      - LLM_DEFAULT_PROFILE_ID_CLOUD=${LLM_DEFAULT_PROFILE_ID_CLOUD:-}
+      - LLM_DEFAULT_PROFILE_ID_LOCAL=${LLM_DEFAULT_PROFILE_ID_LOCAL:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock  # Docker API access
+      - atoms-data:/app/data                        # Shared data volume
+    networks:
+      - atoms-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  atoms-network:
+    external: true  # Must be created first
+
+volumes:
+  atoms-data:
+    driver: local

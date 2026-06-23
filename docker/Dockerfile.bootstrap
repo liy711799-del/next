@@ -1,0 +1,5 @@
+# 从本机已有完整 backend-legacy 镜像秒级派生 base（零 pip 下载）
+# 适用：已有 v1.0.2-amd64 等含 ML 的完整镜像，需快速产出 base 而不重建
+ARG SOURCE_IMAGE
+FROM ${SOURCE_IMAGE}
+RUN rm -rf /app/backend

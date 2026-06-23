@@ -1,0 +1,17 @@
+name: minimal_pipeline
+version: '1.0.0'
+description: D⁺ 最小 workflow，演示 inputs/outputs 三块结构
+tasks:
+  - name: extract
+    script: scripts/extract.py
+    inputs:
+      input_file: workspace://input/raw/订单.csv
+    outputs:
+      - entities_json
+
+  - name: process
+    script: scripts/process.py
+    inputs:
+      entities_json: ${tasks.extract.outputs.entities_json}
+    outputs:
+      - filtered_json

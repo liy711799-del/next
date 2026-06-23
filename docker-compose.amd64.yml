@@ -1,0 +1,124 @@
+# =================================================================
+# Atoms-next - AMD64 架构部署配置
+# =================================================================
+# 描述: 新一代 AI Agent 开发平台
+# 架构: x86_64 (AMD64)
+# 组件: Gateway + Backend (Agent 镜像) + Frontend (可选)
+# =================================================================
+
+services:
+  # ===========================================
+  # Gateway Service（核心管理服务）
+  # ===========================================
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    image: crpi-zvc92t55tucy7jw0.cn-qingdao.personal.cr.aliyuncs.com/atoms/atoms-next-gateway:latest-amd64
+    container_name: atoms-next-gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    environment:
+      # Deployment mode
+      - DEPLOYMENT_MODE=docker
+      - DOCKER_NETWORK=atoms-network
+      - DOCKER_VOLUME=atoms_data
+      
+      # Agent image（指向 backend 镜像）
+      - AGENT_IMAGE=crpi-zvc92t55tucy7jw0.cn-qingdao.personal.cr.aliyuncs.com/atoms/atoms-next-backend-legacy:latest-amd64
+      
+      # Data storage
+      - DATA_ROOT=/app/data
+      - ATOMS_DATA_ROOT=/app/data
+      
+      # Lifecycle settings
+      - IDLE_TIMEOUT=${IDLE_TIMEOUT:-600}
+      - COOLING_PERIOD=${COOLING_PERIOD:-30}
+      - GC_INTERVAL=${GC_INTERVAL:-60}
+      - GRACEFUL_SHUTDOWN_TIMEOUT=${GRACEFUL_SHUTDOWN_TIMEOUT:-10.0}
+      
+      # Resource limits for pods
+      - POD_MEMORY_LIMIT=${POD_MEMORY_LIMIT:-4g}
+      - POD_CPU_LIMIT=${POD_CPU_LIMIT:-2}
+      
+      # LLM configuration (pass through to Agent Pods)
+      - LLM_PROFILES_JSON=${LLM_PROFILES_JSON:-{}}
+      - LLM_DEFAULT_PROFILE_ID=${LLM_DEFAULT_PROFILE_ID:-}
+      
+      # Timezone
+      - TZ=${TZ:-Asia/Shanghai}
+    
+    volumes:
+      # Mount Docker socket for container management
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Named volume：数据在 Linux VM 内部，避免 macOS bind mount 跨层开销
+      - atoms_data:/app/data
+      # Logs（小文件，bind mount 可接受）
+      - ./logs/gateway:/app/logs
+    
+    networks:
+      - atoms-network
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ===========================================
+  # Frontend Service（可选 - 完整部署时启用）
+  # ===========================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        BUILDER_IMAGE: ${FRONTEND_BUILDER_IMAGE:-crpi-zvc92t55tucy7jw0.cn-qingdao.personal.cr.aliyuncs.com/atoms/align-frontend-builder:v1.0.0-amd64}
+    image: crpi-zvc92t55tucy7jw0.cn-qingdao.personal.cr.aliyuncs.com/atoms/atoms-next-frontend:latest-amd64
+    container_name: atoms-next-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    environment:
+      - VITE_API_TARGET=http://agent-adapter:8080
+      - TZ=${TZ:-Asia/Shanghai}
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      - atoms-network
+    profiles:
+      - full-stack
+
+  # ===========================================
+  # Backend（Agent 基础镜像 - 仅用于构建）
+  # ===========================================
+  backend:
+    build:
+      context: ..
+      dockerfile: next-legacy/backend/Dockerfile
+      args:
+        BASE_IMAGE: ${BACKEND_BASE_IMAGE:-crpi-zvc92t55tucy7jw0.cn-qingdao.personal.cr.aliyuncs.com/atoms/atoms-next-backend-legacy-base:v1.0.1-amd64}
+    image: crpi-zvc92t55tucy7jw0.cn-qingdao.personal.cr.aliyuncs.com/atoms/atoms-next-backend-legacy:latest-amd64
+    profiles:
+      - build-only  # 不会自动启动，只用于构建镜像
+
+networks:
+  atoms-network:
+    name: atoms-network  # 固定名称（Agent Pods 需要连接此网络）
+    driver: bridge
+
+volumes:
+  atoms_data:
+    name: atoms_data   # 固定名称，与 DOCKER_VOLUME 环境变量保持一致
+
+# =================================================================
+# 说明:
+# 1. Gateway 是核心服务，管理 Agent Pod 的生命周期
+# 2. Backend 是 Agent 的基础镜像（不独立运行）
+# 3. Frontend 是可选的 UI（使用 --profile full-stack 启动）
+# 4. 网络名称固定为 atoms-network（供 Agent Pods 使用）
+# 5. 数据目录使用 named volume atoms_data（避免 macOS bind mount 慢的问题）
+# =================================================================

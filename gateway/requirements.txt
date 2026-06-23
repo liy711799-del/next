@@ -1,0 +1,21 @@
+# Gateway dependencies - Complete architecture
+
+# FastAPI and web framework
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+httpx>=0.25.0
+python-dotenv>=1.0.0
+
+# Auth (same as backend)
+bcrypt>=4.0.0
+pyjwt>=2.8.0
+
+# Pod management
+docker>=6.0.0
+kubernetes>=28.1.0
+aiohttp>=3.9.0
+
+# Logging
+python-json-logger>=2.0.0

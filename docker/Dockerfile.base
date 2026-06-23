@@ -1,0 +1,53 @@
+# next-legacy Agent 依赖层（core + ML，单层 base）
+# Build context: monorepo 根 /tmp（next-legacy/ + Atoms-next/agent-tools/）
+# 对齐 pyproject.toml [project.dependencies] + [project.optional-dependencies.ml]
+FROM python:3.12-bookworm
+
+RUN rm -f /etc/apt/sources.list.d/* && \
+    echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian/ bookworm main" > /etc/apt/sources.list && \
+    echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian/ bookworm-updates main" >> /etc/apt/sources.list && \
+    echo "deb https://mirrors.tuna.tsinghua.edu.cn/debian-security bookworm-security main" >> /etc/apt/sources.list && \
+    pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple && \
+    pip config set global.timeout 600
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl git fontconfig fonts-noto-cjk libgomp1 && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY next-legacy/pyproject.toml ./pyproject.toml
+COPY Atoms-next/agent-tools/ ./Atoms-next/agent-tools/
+
+RUN pip install --no-cache-dir --default-timeout=600 \
+    "fastapi>=0.104.0" "uvicorn[standard]>=0.24.0" \
+    "pydantic>=2.5.0" "pydantic-settings>=2.1.0" "python-dotenv>=1.0.0" \
+    "openai>=1.0.0" "python-multipart==0.0.21" \
+    "bcrypt>=4.1.0" "PyJWT>=2.8.0" \
+    tabulate pandas numpy openpyxl "pdfplumber>=0.9.0" python-docx PyYAML \
+    "xlrd>=2.0.0" "xlsxwriter>=3.1.0" chardet matplotlib seaborn pyarrow Pillow \
+    "httpx>=0.27.0" "dashscope>=1.25.21" "regex>=2024.0.0" && \
+    pip install --no-cache-dir --default-timeout=600 "./Atoms-next/agent-tools[parse]"
+
+COPY next-legacy/docker/wheels/torch-*.whl /tmp/wheels/
+
+RUN pip install --no-cache-dir --default-timeout=600 /tmp/wheels/torch-*.whl && \
+    rm -rf /tmp/wheels && \
+    pip install --no-cache-dir --default-timeout=600 \
+    "scikit-learn>=1.3.0" "scipy>=1.10.0" "joblib>=1.3.0" \
+    "xgboost>=1.7.0" "lightgbm>=3.3.0" "catboost>=1.2.0" "optuna>=3.0.0" \
+    "torcheval>=0.0.7" \
+    "statsmodels>=0.14.0" "prophet>=1.1.0" "pmdarima>=2.0.0" \
+    "shap>=0.42.0" "lime>=0.2.0" "hdbscan>=0.8.0" "pyod>=1.1.0" && \
+    python -c "\
+import numpy, pandas, sklearn, matplotlib, seaborn, scipy, joblib; \
+import xgboost, lightgbm, catboost, optuna; \
+import torch, statsmodels, shap; \
+import prophet, pmdarima, lime, hdbscan, pyod; \
+print(\"ml deps OK\")"
+
+RUN mkdir -p /app/data
+
+ENV PYTHONUNBUFFERED=1
+ENV ATOMS_DATA_ROOT=/app/data
+ENV PYTHONPATH=/app/backend:$PYTHONPATH

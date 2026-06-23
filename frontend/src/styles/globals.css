@@ -1,0 +1,213 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Minimal shadcn-like tokens (no external deps) */
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222.2 84% 4.9%;
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 84% 4.9%;
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --ring: 215 20.2% 65.1%;
+  --primary: 222.2 47.4% 11.2%;
+  --primary-foreground: 210 40% 98%;
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --radius: 12px;
+}
+
+.dark {
+  --background: 222.2 84% 4.9%;
+  --foreground: 210 40% 98%;
+  --card: 222.2 84% 4.9%;
+  --card-foreground: 210 40% 98%;
+  --muted: 217.2 32.6% 17.5%;
+  --muted-foreground: 215 20.2% 65.1%;
+  --border: 217.2 32.6% 17.5%;
+  --input: 217.2 32.6% 17.5%;
+  --ring: 212.7 26.8% 83.9%;
+  --primary: 210 40% 98%;
+  --primary-foreground: 222.2 47.4% 11.2%;
+  --secondary: 217.2 32.6% 17.5%;
+  --secondary-foreground: 210 40% 98%;
+  --accent: 217.2 32.6% 17.5%;
+  --accent-foreground: 210 40% 98%;
+}
+
+html {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-background text-foreground antialiased;
+}
+
+@layer utilities {
+  /* Glass primitives (light-lux, subtle highlights; no explicit borders) */
+  .atoms-glass-surface {
+    background: hsl(var(--background) / 0.55);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 18px 55px rgba(0, 0, 0, 0.10);
+    position: relative;
+  }
+  .dark .atoms-glass-surface {
+    background: rgba(255, 255, 255, 0.05);
+    box-shadow: 0 22px 70px rgba(0, 0, 0, 0.55);
+  }
+  .atoms-glass-surface::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    opacity: 0.9;
+  }
+  .dark .atoms-glass-surface::before {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .atoms-glass-ring {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.10),
+      0 0 0 1px rgba(255, 255, 255, 0.10);
+  }
+  .dark .atoms-glass-ring {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  /* Button glass interaction (for small icon buttons) */
+  .atoms-glass-button {
+    background: rgba(16, 185, 129, 0.10);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.10),
+      0 10px 28px rgba(0, 0, 0, 0.08);
+    transition: transform 160ms ease, background-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
+  }
+  .atoms-glass-button:hover {
+    background: rgba(16, 185, 129, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 16px 40px rgba(0, 0, 0, 0.10);
+  }
+  .atoms-glass-button:active {
+    transform: scale(0.98);
+  }
+  .dark .atoms-glass-button {
+    background: rgba(16, 185, 129, 0.06);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 18px 55px rgba(0, 0, 0, 0.55);
+  }
+  .dark .atoms-glass-button:hover {
+    background: rgba(16, 185, 129, 0.10);
+  }
+
+  /* Crystal Flow Utilities */
+  .crystal-glass {
+    background: rgba(255, 255, 255, 0.01);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .crystal-glow-emerald {
+    box-shadow: 0 0 20px -5px rgba(16, 185, 129, 0.2);
+  }
+
+  .crystal-glow-amber {
+    box-shadow: 0 0 20px -5px rgba(245, 158, 11, 0.2);
+  }
+
+  .crystal-glow-blue {
+    box-shadow: 0 0 20px -5px rgba(59, 130, 246, 0.2);
+  }
+
+  .crystal-node-indent {
+    position: relative;
+  }
+
+  .crystal-node-indent::before {
+    content: '';
+    position: absolute;
+    left: -12px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: linear-gradient(to bottom, rgba(255,255,255,0.08), rgba(255,255,255,0.02) 50%, transparent);
+  }
+}
+
+@keyframes crystal-pulse {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.05); }
+}
+
+  .animate-crystal-pulse {
+  animation: crystal-pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.glass-morphism {
+  background: rgba(255, 255, 255, 0.01);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+@keyframes atomsDotBreathe {
+  0%,
+  100% {
+    opacity: 0.04;
+    box-shadow: 0 0 0 rgba(16, 185, 129, 0);
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+    transform: scale(1);
+  }
+}
+
+/* Custom Scrollbar for Webkit/Chrome/Safari/Edge */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.2);
+  border-radius: 999px;
+  transition: background 0.2s;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.4);
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.2) transparent;
+}
+
+
+

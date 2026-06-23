@@ -1,0 +1,9 @@
+# Frontend build context = next-legacy/frontend/（docker-compose frontend context: ./frontend）
+
+node_modules
+dist
+.git
+.DS_Store
+*.log
+coverage
+.vite
