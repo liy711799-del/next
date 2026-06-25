@@ -21,7 +21,7 @@ def _tool_schema(
         },
     }
 
-
+# 系统工具
 def system_tools() -> list[dict[str, Any]]:
     """
     OpenAI-compatible tool schemas (Phase 1).
